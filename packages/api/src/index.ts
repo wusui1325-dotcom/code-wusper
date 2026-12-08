@@ -215,22 +215,75 @@ app.get('/api/auth/connections', async (c) => {
   const res = await c.env.DB.prepare('SELECT provider, created_at FROM oauth_accounts WHERE user_id = ?')
     .bind(user.id)
     .all();
-  return c.json({ connections: res.results || [] });
+  const pwRow = await c.env.DB.prepare('SELECT password_hash IS NOT NULL as has_password FROM users WHERE id = ?')
+    .bind(user.id)
+    .first<{ has_password: number }>();
+  return c.json({
+    connections: res.results || [],
+    hasPassword: Boolean(pwRow?.has_password)
+  });
 });
 
-// OAuth 2.0 + PKCE Start (Google, X, Microsoft)
+// Unbind an OAuth provider from the current account (guards against lockout)
+app.delete('/api/auth/connections/:provider', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const provider = c.req.param('provider') as OAuthProvider;
+  if (!['google', 'x', 'microsoft'].includes(provider)) {
+    return c.json({ error: 'UNSUPPORTED_PROVIDER' }, 400);
+  }
+
+  const pwRow = await c.env.DB.prepare('SELECT password_hash IS NOT NULL as has_password FROM users WHERE id = ?')
+    .bind(user.id)
+    .first<{ has_password: number }>();
+  const countRow = await c.env.DB.prepare('SELECT COUNT(*) as cnt FROM oauth_accounts WHERE user_id = ?')
+    .bind(user.id)
+    .first<{ cnt: number }>();
+
+  const hasPassword = Boolean(pwRow?.has_password);
+  const oauthCount = Number(countRow?.cnt || 0);
+  if (!hasPassword && oauthCount <= 1) {
+    return c.json(
+      { error: 'LAST_AUTH_METHOD', message: '無法解除唯一的登入方式，請先綁定其他帳號。' },
+      400
+    );
+  }
+
+  await c.env.DB.prepare('DELETE FROM oauth_accounts WHERE user_id = ? AND provider = ?')
+    .bind(user.id, provider)
+    .run();
+  return c.json({ ok: true, provider });
+});
+
+// OAuth 2.0 + PKCE Start (Google, X, Microsoft) — supports both login and ?intent=link
 app.get('/api/auth/:provider', async (c) => {
   const provider = c.req.param('provider') as OAuthProvider;
   if (!['google', 'x', 'microsoft'].includes(provider)) {
     return c.json({ error: 'UNSUPPORTED_PROVIDER' }, 404);
   }
+  const intent = c.req.query('intent') === 'link' ? 'link' : 'login';
+  let linkUserId: string | undefined;
+
+  if (intent === 'link') {
+    const currentUser = await getSessionUser(c.req.raw, c.env);
+    if (!currentUser) {
+      return c.redirect('https://code.wusper.com/auth/login?error=login_required_to_link');
+    }
+    linkUserId = currentUser.id;
+  }
+
   const state = randomHex(20);
   const { verifier, challenge } = await generatePkce();
   const authUrl = buildAuthorizeUrl(provider, c.env, state, challenge);
   if (!authUrl) {
-    return c.redirect(`https://code.wusper.com/auth/login?error=${provider}_not_configured`);
+    const dest = intent === 'link' ? 'settings' : 'auth/login';
+    return c.redirect(`https://code.wusper.com/${dest}?error=${provider}_not_configured`);
   }
-  await c.env.KV.put(`oauth:state:${state}`, JSON.stringify({ provider, verifier }), { expirationTtl: 600 });
+  await c.env.KV.put(
+    `oauth:state:${state}`,
+    JSON.stringify({ provider, verifier, intent, linkUserId }),
+    { expirationTtl: 600 }
+  );
   return c.redirect(authUrl);
 });
 
@@ -252,9 +305,17 @@ app.get('/api/auth/:provider/callback', async (c) => {
     return c.redirect('https://code.wusper.com/auth/login?error=state_expired');
   }
   await c.env.KV.delete(`oauth:state:${state}`);
-  const saved = JSON.parse(rawState) as { provider: OAuthProvider; verifier: string };
+  const saved = JSON.parse(rawState) as {
+    provider: OAuthProvider;
+    verifier: string;
+    intent?: 'login' | 'link';
+    linkUserId?: string;
+  };
+  const isLink = saved.intent === 'link' && Boolean(saved.linkUserId);
+  const errorBase = isLink ? 'https://code.wusper.com/settings' : 'https://code.wusper.com/auth/login';
+
   if (saved.provider !== provider) {
-    return c.redirect('https://code.wusper.com/auth/login?error=state_mismatch');
+    return c.redirect(`${errorBase}?error=state_mismatch`);
   }
 
   let profile: OAuthProfile;
@@ -262,7 +323,54 @@ app.get('/api/auth/:provider/callback', async (c) => {
     profile = await exchangeOAuthCode(provider, code, saved.verifier, c.env);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'oauth_exchange_failed';
-    return c.redirect(`https://code.wusper.com/auth/login?error=${encodeURIComponent(msg)}`);
+    return c.redirect(`${errorBase}?error=${encodeURIComponent(msg)}`);
+  }
+
+  // Link flow: attach OAuth identity to the currently authenticated user instead of creating a new account
+  if (isLink && saved.linkUserId) {
+    const currentUser = await getSessionUser(c.req.raw, c.env);
+    if (!currentUser || currentUser.id !== saved.linkUserId) {
+      return c.redirect('https://code.wusper.com/settings?error=session_mismatch');
+    }
+
+    const existingOwner = await c.env.DB.prepare(
+      'SELECT user_id FROM oauth_accounts WHERE provider = ? AND provider_account_id = ?'
+    )
+      .bind(provider, profile.providerAccountId)
+      .first<{ user_id: string }>();
+
+    if (existingOwner) {
+      if (existingOwner.user_id === currentUser.id) {
+        return c.redirect(`https://code.wusper.com/settings?linked=${provider}&status=already_linked`);
+      }
+      return c.redirect('https://code.wusper.com/settings?error=oauth_already_bound_other');
+    }
+
+    const existingSameProvider = await c.env.DB.prepare(
+      'SELECT id FROM oauth_accounts WHERE user_id = ? AND provider = ?'
+    )
+      .bind(currentUser.id, provider)
+      .first<{ id: string }>();
+
+    if (existingSameProvider) {
+      return c.redirect('https://code.wusper.com/settings?error=provider_already_bound');
+    }
+
+    const oauthId = `oa_${randomHex(12)}`;
+    const now = Date.now();
+    await c.env.DB.prepare(
+      'INSERT INTO oauth_accounts (id, user_id, provider, provider_account_id, created_at) VALUES (?, ?, ?, ?, ?)'
+    )
+      .bind(oauthId, currentUser.id, provider, profile.providerAccountId, now)
+      .run();
+
+    if (!currentUser.avatar_url && profile.avatarUrl) {
+      await c.env.DB.prepare('UPDATE users SET avatar_url = ?, updated_at = ? WHERE id = ?')
+        .bind(profile.avatarUrl, now, currentUser.id)
+        .run();
+    }
+
+    return c.redirect(`https://code.wusper.com/settings?linked=${provider}`);
   }
 
   const linked = await c.env.DB.prepare(
