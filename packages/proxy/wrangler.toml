@@ -1,0 +1,7 @@
+name = "code-wusper-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "622ecfd7e1c0488c9dfca35631d2d676"

@@ -1,0 +1,19 @@
+name = "code-wusper-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "code-wusper-db"
+database_id = "d78c41e5-4cac-4466-92ae-f6c042235024"
+
+[[r2_buckets]]
+binding = "R2"
+bucket_name = "code-wusper-storage"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "622ecfd7e1c0488c9dfca35631d2d676"
+
+[triggers]
+# Email Routing rule: register-verify@code.wusper.com -> code-wusper-api

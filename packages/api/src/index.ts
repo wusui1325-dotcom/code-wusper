@@ -1,0 +1,444 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import {
+  PERSONAL_EMAIL_DOMAINS,
+  cleanSubjectUsername,
+  hasPassingSpfAndDkim,
+  normalizeEmail
+} from './email';
+
+export interface Env {
+  DB: D1Database;
+  R2: R2Bucket;
+  KV: KVNamespace;
+  TURNSTILE_SECRET_KEY?: string;
+}
+
+const RESERVED_USERNAMES = new Set([
+  'workbench',
+  'auth',
+  'api',
+  'admin',
+  'root',
+  'system',
+  'plaza',
+  'docs',
+  'extensions',
+  'sandbox',
+  'proxy',
+  'wusper',
+  'support',
+  'help'
+]);
+
+const USERNAME_RE = /^[a-z0-9_-]{3,24}$/;
+const SLUG_RE = /^[a-z0-9-]{2,48}$/;
+
+function randomHex(bytes = 24): string {
+  const arr = new Uint8Array(bytes);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    256
+  );
+  const saltHex = Array.from(salt, (b) => b.toString(16).padStart(2, '0')).join('');
+  const hashHex = Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, '0')).join('');
+  return `pbkdf2_sha256$100000$${saltHex}$${hashHex}`;
+}
+
+async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const parts = stored.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') return false;
+  const iterations = Number(parts[1]);
+  const salt = new Uint8Array(parts[2].match(/.{2}/g)!.map((h) => parseInt(h, 16)));
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    keyMaterial,
+    256
+  );
+  const hashHex = Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, '0')).join('');
+  return hashHex === parts[3];
+}
+
+function getCookie(req: Request, name: string): string | null {
+  const cookie = req.headers.get('Cookie') || '';
+  const match = cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+async function getSessionUser(req: Request, env: Env) {
+  const token = getCookie(req, 'wusper_session') || req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '') || null;
+  if (!token) return null;
+  const raw = await env.KV.get(`session:${token}`);
+  if (!raw) return null;
+  const sess = JSON.parse(raw) as { userId: string; username: string };
+  const user = await env.DB.prepare(
+    'SELECT id, username, avatar_url, created_at FROM users WHERE id = ?'
+  ).bind(sess.userId).first();
+  return user || null;
+}
+
+const app = new Hono<{ Bindings: Env }>();
+
+app.use(
+  '/api/*',
+  cors({
+    origin: (origin) => {
+      if (!origin) return 'https://code.wusper.com';
+      if (
+        origin === 'https://code.wusper.com' ||
+        origin === 'https://code-wusper.pages.dev' ||
+        origin.endsWith('.code-wusper.pages.dev') ||
+        origin.startsWith('http://localhost:')
+      ) {
+        return origin;
+      }
+      return 'https://code.wusper.com';
+    },
+    credentials: true
+  })
+);
+
+// Health check verifying D1, KV, R2 bindings
+app.get('/api/health', async (c) => {
+  const checks: Record<string, boolean> = { d1: false, kv: false, r2: false };
+  try {
+    const row = await c.env.DB.prepare('SELECT 1 as ok').first();
+    checks.d1 = Boolean(row);
+  } catch {}
+  try {
+    await c.env.KV.get('health:ping');
+    checks.kv = true;
+  } catch {}
+  try {
+    await c.env.R2.list({ limit: 1 });
+    checks.r2 = true;
+  } catch {}
+  return c.json({
+    ok: checks.d1 && checks.kv && checks.r2,
+    service: 'code.wusper.com-api',
+    version: '0.1.0',
+    checks,
+    ts: Date.now()
+  });
+});
+
+// Current authenticated user
+app.get('/api/auth/me', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ authenticated: false, user: null });
+  return c.json({ authenticated: true, user });
+});
+
+// Step 1: Reverse Email Registration — Start
+app.post('/api/auth/register/start', async (c) => {
+  const body = await c.req.json<{ username?: string; turnstileToken?: string }>().catch(() => ({}));
+  const username = (body.username || '').trim().toLowerCase();
+
+  if (!USERNAME_RE.test(username)) {
+    return c.json({ error: 'INVALID_USERNAME', message: '用戶名需為 3–24 字元，僅限小寫英文、數字、底線與連字號' }, 400);
+  }
+  if (RESERVED_USERNAMES.has(username)) {
+    return c.json({ error: 'RESERVED_USERNAME', message: '此用戶名為系統保留字，請更換其他名稱' }, 400);
+  }
+
+  // Optional Turnstile verification when secret is configured
+  if (c.env.TURNSTILE_SECRET_KEY && body.turnstileToken) {
+    const form = new URLSearchParams({
+      secret: c.env.TURNSTILE_SECRET_KEY,
+      response: body.turnstileToken
+    });
+    const tsRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: form
+    });
+    const tsJson = (await tsRes.json()) as { success?: boolean };
+    if (!tsJson.success) {
+      return c.json({ error: 'TURNSTILE_FAILED', message: '人機驗證失敗，請重試' }, 400);
+    }
+  }
+
+  const existing = await c.env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(username).first();
+  if (existing) {
+    return c.json({ error: 'USERNAME_TAKEN', message: '此用戶名已被註冊' }, 409);
+  }
+
+  const locked = await c.env.KV.get(`reg:lock:${username}`);
+  if (locked) {
+    return c.json({ error: 'USERNAME_LOCKED', message: '此用戶名目前正由他人驗證中，請稍後再試或更換名稱' }, 409);
+  }
+
+  const token = randomHex(24);
+  const ttl = 900; // 15 minutes
+  await c.env.KV.put(
+    `reg:session:${token}`,
+    JSON.stringify({ username, status: 'WAITING_EMAIL', createdAt: Date.now() }),
+    { expirationTtl: ttl }
+  );
+  await c.env.KV.put(`reg:lock:${username}`, token, { expirationTtl: ttl });
+
+  return c.json({
+    token,
+    username,
+    verifyEmail: 'register-verify@code.wusper.com',
+    expiresIn: ttl
+  });
+});
+
+// Step 3: Poll registration status (called every 1000ms by frontend)
+app.get('/api/auth/register/status', async (c) => {
+  const token = c.req.query('token');
+  if (!token) return c.json({ error: 'MISSING_TOKEN' }, 400);
+  const raw = await c.env.KV.get(`reg:session:${token}`);
+  if (!raw) return c.json({ status: 'EXPIRED', reason: 'SESSION_EXPIRED' });
+  const data = JSON.parse(raw) as {
+    username: string;
+    status: string;
+    reason?: string;
+    email?: string;
+  };
+  const maskedEmail = data.email
+    ? data.email.replace(/(^[^@]{2})[^@]*(@.*$)/, '$1***$2')
+    : undefined;
+  return c.json({
+    username: data.username,
+    status: data.status,
+    reason: data.reason || null,
+    maskedEmail
+  });
+});
+
+// Step 4: Complete registration by setting password
+app.post('/api/auth/register/complete', async (c) => {
+  const body = await c.req.json<{ token?: string; password?: string }>().catch(() => ({}));
+  if (!body.token || !body.password || body.password.length < 8) {
+    return c.json({ error: 'INVALID_INPUT', message: '密碼長度需至少 8 碼' }, 400);
+  }
+  const raw = await c.env.KV.get(`reg:session:${body.token}`);
+  if (!raw) return c.json({ error: 'SESSION_EXPIRED', message: '驗證階段已過期，請重新註冊' }, 410);
+  const sess = JSON.parse(raw) as { username: string; status: string; email?: string };
+  if (sess.status !== 'VERIFIED' || !sess.email) {
+    return c.json({ error: 'NOT_VERIFIED', message: '電郵尚未通過驗證' }, 403);
+  }
+
+  const userId = `usr_${randomHex(12)}`;
+  const now = Date.now();
+  const passwordHash = await hashPassword(body.password);
+
+  try {
+    await c.env.DB.prepare(
+      'INSERT INTO users (id, username, email_normalized, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    )
+      .bind(userId, sess.username, sess.email, passwordHash, now, now)
+      .run();
+  } catch {
+    return c.json({ error: 'CONFLICT', message: '用戶名或信箱已被註冊' }, 409);
+  }
+
+  await c.env.KV.delete(`reg:session:${body.token}`);
+  await c.env.KV.delete(`reg:lock:${sess.username}`);
+
+  const sessionToken = randomHex(32);
+  await c.env.KV.put(`session:${sessionToken}`, JSON.stringify({ userId, username: sess.username }), {
+    expirationTtl: 60 * 60 * 24 * 30
+  });
+
+  c.header(
+    'Set-Cookie',
+    `wusper_session=${sessionToken}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
+  );
+  return c.json({ ok: true, user: { id: userId, username: sess.username } });
+});
+
+// Password login
+app.post('/api/auth/login', async (c) => {
+  const body = await c.req.json<{ identifier?: string; password?: string }>().catch(() => ({}));
+  const identifier = (body.identifier || '').trim().toLowerCase();
+  if (!identifier || !body.password) {
+    return c.json({ error: 'INVALID_CREDENTIALS', message: '請輸入帳號與密碼' }, 400);
+  }
+
+  const row = await c.env.DB.prepare(
+    'SELECT id, username, password_hash, avatar_url FROM users WHERE username = ? OR email_normalized = ?'
+  )
+    .bind(identifier, identifier)
+    .first<{ id: string; username: string; password_hash: string | null; avatar_url: string | null }>();
+
+  if (!row || !row.password_hash || !(await verifyPassword(body.password, row.password_hash))) {
+    return c.json({ error: 'INVALID_CREDENTIALS', message: '帳號或密碼錯誤' }, 401);
+  }
+
+  const sessionToken = randomHex(32);
+  await c.env.KV.put(`session:${sessionToken}`, JSON.stringify({ userId: row.id, username: row.username }), {
+    expirationTtl: 60 * 60 * 24 * 30
+  });
+  c.header(
+    'Set-Cookie',
+    `wusper_session=${sessionToken}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
+  );
+  return c.json({ ok: true, user: { id: row.id, username: row.username, avatar_url: row.avatar_url } });
+});
+
+app.post('/api/auth/logout', async (c) => {
+  const token = getCookie(c.req.raw, 'wusper_session');
+  if (token) await c.env.KV.delete(`session:${token}`);
+  c.header('Set-Cookie', 'wusper_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+  return c.json({ ok: true });
+});
+
+// Public Plaza listing
+app.get('/api/plaza', async (c) => {
+  const sort = c.req.query('sort') || 'latest';
+  const q = (c.req.query('q') || '').trim();
+  const orderBy =
+    sort === 'runs' ? 'p.runs_count DESC' : sort === 'popular' ? 'p.views_count DESC' : 'p.updated_at DESC';
+
+  const sql = q
+    ? `SELECT p.id, p.name, p.slug, p.description, p.default_branch, p.tags_json, p.views_count, p.runs_count, p.forks_count, p.updated_at, u.username as author_username, u.avatar_url as author_avatar
+       FROM projects p JOIN users u ON p.owner_id = u.id
+       WHERE p.is_public = 1 AND (p.name LIKE ? OR p.description LIKE ?)
+       ORDER BY ${orderBy} LIMIT 30`
+    : `SELECT p.id, p.name, p.slug, p.description, p.default_branch, p.tags_json, p.views_count, p.runs_count, p.forks_count, p.updated_at, u.username as author_username, u.avatar_url as author_avatar
+       FROM projects p JOIN users u ON p.owner_id = u.id
+       WHERE p.is_public = 1
+       ORDER BY ${orderBy} LIMIT 30`;
+
+  const stmt = q ? c.env.DB.prepare(sql).bind(`%${q}%`, `%${q}%`) : c.env.DB.prepare(sql);
+  const res = await stmt.all();
+  return c.json({ projects: res.results || [] });
+});
+
+// Authenticated Workbench Projects CRUD
+app.get('/api/projects', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const res = await c.env.DB.prepare(
+    'SELECT * FROM projects WHERE owner_id = ? ORDER BY updated_at DESC'
+  )
+    .bind(user.id)
+    .all();
+  return c.json({ projects: res.results || [] });
+});
+
+app.post('/api/projects', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const body = await c.req.json<{ name?: string; description?: string; isPublic?: boolean }>().catch(() => ({}));
+  const name = (body.name || '').trim();
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (!name || !SLUG_RE.test(slug)) {
+    return c.json({ error: 'INVALID_NAME', message: '專案名稱需包含至少 2 個英數字元' }, 400);
+  }
+
+  const projectId = `prj_${randomHex(10)}`;
+  const branchId = `br_${randomHex(10)}`;
+  const commitId = `cmt_${randomHex(10)}`;
+  const now = Date.now();
+  const r2Key = `projects/${projectId}/snapshots/${commitId}.json`;
+
+  const initialAst = {
+    schemaVersion: '1.0.0',
+    modules: [
+      {
+        id: 'mod_main',
+        name: 'main',
+        nodes: {
+          blk_start: { type: 'event.on_start', pos: { x: 80, y: 60 }, next: 'blk_print' },
+          blk_print: {
+            type: 'ui.print',
+            pos: { x: 80, y: 136 },
+            inputs: { text: { kind: 'literal', value: `Hello from ${name}!` } },
+            next: null
+          }
+        }
+      }
+    ]
+  };
+
+  await c.env.R2.put(r2Key, JSON.stringify(initialAst), {
+    httpMetadata: { contentType: 'application/json' }
+  });
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'INSERT INTO projects (id, owner_id, name, slug, description, is_public, default_branch, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(projectId, user.id, name, slug, body.description || '', body.isPublic ? 1 : 0, 'main', now, now),
+    c.env.DB.prepare(
+      'INSERT INTO commits (id, project_id, branch_name, r2_snapshot_key, message, block_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).bind(commitId, projectId, 'main', r2Key, 'Initial commit', 2, now),
+    c.env.DB.prepare(
+      'INSERT INTO branches (id, project_id, name, head_commit_id, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).bind(branchId, projectId, 'main', commitId, now)
+  ]);
+
+  return c.json({ ok: true, id: projectId, slug, defaultBranch: 'main' }, 201);
+});
+
+export default {
+  fetch: app.fetch,
+
+  // Cloudflare Email Worker handler for register-verify@code.wusper.com
+  async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
+    const rawFrom = message.from || '';
+    const subject = message.headers.get('subject') || '';
+    const authResults = message.headers.get('authentication-results');
+    const username = cleanSubjectUsername(subject);
+
+    if (!username) return;
+    const token = await env.KV.get(`reg:lock:${username}`);
+    if (!token) return;
+
+    const sessionKey = `reg:session:${token}`;
+    const ttl = 900;
+
+    if (!hasPassingSpfAndDkim(authResults)) {
+      await env.KV.put(
+        sessionKey,
+        JSON.stringify({ username, status: 'FAILED', reason: 'SPOOF_OR_AUTH_FAILED' }),
+        { expirationTtl: ttl }
+      );
+      return;
+    }
+
+    const parsed = normalizeEmail(rawFrom);
+    if (!parsed || !PERSONAL_EMAIL_DOMAINS.has(parsed.domain)) {
+      await env.KV.put(
+        sessionKey,
+        JSON.stringify({ username, status: 'FAILED', reason: 'CUSTOM_DOMAIN_NOT_ALLOWED' }),
+        { expirationTtl: ttl }
+      );
+      return;
+    }
+
+    const existing = await env.DB.prepare('SELECT id FROM users WHERE email_normalized = ?')
+      .bind(parsed.normalized)
+      .first();
+    if (existing) {
+      await env.KV.put(
+        sessionKey,
+        JSON.stringify({ username, status: 'FAILED', reason: 'EMAIL_ALREADY_REGISTERED' }),
+        { expirationTtl: ttl }
+      );
+      return;
+    }
+
+    await env.KV.put(
+      sessionKey,
+      JSON.stringify({ username, status: 'VERIFIED', email: parsed.normalized, verifiedAt: Date.now() }),
+      { expirationTtl: ttl }
+    );
+  }
+};

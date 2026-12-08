@@ -1,0 +1,16 @@
+{
+  "name": "code-wusper",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace @code-wusper/web run dev",
+    "build:web": "npm --workspace @code-wusper/web run build",
+    "dev:api": "npm --workspace @code-wusper/api run dev",
+    "deploy:api": "npm --workspace @code-wusper/api run deploy",
+    "deploy:sandbox": "npm --workspace @code-wusper/sandbox run deploy",
+    "deploy:proxy": "npm --workspace @code-wusper/proxy run deploy"
+  }
+}
