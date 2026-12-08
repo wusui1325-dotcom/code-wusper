@@ -17,6 +17,7 @@ import {
   Search,
   ShieldCheck,
   Square,
+  Star,
   Terminal,
   Trash2,
   X
@@ -82,6 +83,7 @@ export function EditorPage({ user }: EditorPageProps) {
   const [activeModuleId, setActiveModuleId] = useState<string>('mod_main');
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [favorites, setFavorites] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('wusper_fav_blocks') || '[]'); } catch { return []; } });
   const [blockSearch, setBlockSearch] = useState('');
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [showExtModal, setShowExtModal] = useState(false);
@@ -387,8 +389,17 @@ export function EditorPage({ user }: EditorPageProps) {
     }
   };
 
+  const toggleFavorite = (type: string) => {
+    setFavorites((prev) => {
+      const next = prev.includes(type) ? prev.filter((x) => x !== type) : [...prev, type];
+      localStorage.setItem('wusper_fav_blocks', JSON.stringify(next));
+      return next;
+    });
+  };
+
   const visibleDefs = allDefinitions.filter((d) => {
-    const catOk = selectedCategory === 'all' || d.category === selectedCategory;
+    if (selectedCategory === 'favorites' && !favorites.includes(d.type)) return false;
+    const catOk = selectedCategory === 'all' || selectedCategory === 'favorites' || d.category === selectedCategory;
     const qOk = !blockSearch.trim() || d.label.toLowerCase().includes(blockSearch.toLowerCase()) || d.type.includes(blockSearch.toLowerCase());
     return catOk && qOk;
   });
@@ -480,7 +491,7 @@ export function EditorPage({ user }: EditorPageProps) {
           gridTemplateColumns: '250px 1fr 360px',
           minHeight: 0
         }}
-        className="editor-grid"
+        className={`editor-grid mobile-tab-${mobileTab}`}
       >
         {/* Left: Block Library */}
         <aside
@@ -498,7 +509,7 @@ export function EditorPage({ user }: EditorPageProps) {
               <input
                 className="input"
                 style={{ padding: '7px 10px 7px 30px', fontSize: 13 }}
-                placeholder="搜尋積木..."
+                placeholder={`搜尋 ${allDefinitions.length} 種積木...`}
                 value={blockSearch}
                 onChange={(e) => setBlockSearch(e.target.value)}
               />
@@ -510,7 +521,15 @@ export function EditorPage({ user }: EditorPageProps) {
                 style={{ padding: '4px 9px', fontSize: 11 }}
                 onClick={() => setSelectedCategory('all')}
               >
-                全部
+                全部 ({allDefinitions.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${selectedCategory === 'favorites' ? 'btn-primary' : ''}`}
+                style={{ padding: '4px 9px', fontSize: 11 }}
+                onClick={() => setSelectedCategory('favorites')}
+              >
+                <Star size={11} /> 收藏 ({favorites.length})
               </button>
               {BLOCK_CATEGORIES.map((cat) => (
                 <button
@@ -546,7 +565,15 @@ export function EditorPage({ user }: EditorPageProps) {
                   color: 'var(--text-primary)'
                 }}
               >
-                <span style={{ fontSize: 13, fontWeight: 550 }}>{def.label}</span>
+                <span style={{ fontSize: 13, fontWeight: 550, flex: 1 }}>{def.label}</span>
+                <span
+                  role="button"
+                  onClick={(e) => { e.stopPropagation(); toggleFavorite(def.type); }}
+                  title="加入/取消收藏"
+                  style={{ display: 'inline-flex', color: favorites.includes(def.type) ? 'var(--text-primary)' : 'var(--text-secondary)', padding: 2 }}
+                >
+                  <Star size={13} fill={favorites.includes(def.type) ? 'currentColor' : 'none'} strokeWidth={1.75} />
+                </span>
                 <Plus size={14} strokeWidth={1.75} />
               </button>
             ))}

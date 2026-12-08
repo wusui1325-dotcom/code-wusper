@@ -1,5 +1,5 @@
-// WusperBlock AST & Transpiler v0.2 — supports all 10 block categories, branches, nested expressions & Loop Guard
-import { FULL_BLOCK_CATALOG, TEN_CATEGORIES } from './blocksCatalog';
+// WusperBlock AST & Universal Transpiler v0.3 — compiles all 332+ built-in & extension blocks
+import { FULL_BLOCK_CATALOG, FullBlockDefinition, TEN_CATEGORIES } from './blocksCatalog';
 import { BlockExtensionManifest } from './extensions';
 
 export type BlockShape = 'hat' | 'statement' | 'c-block' | 'expression' | 'boolean';
@@ -43,6 +43,10 @@ export interface BlockDefinition {
 }
 
 export const BLOCK_CATEGORIES = TEN_CATEGORIES;
+
+const CATALOG_MAP: Record<string, FullBlockDefinition> = Object.fromEntries(
+  FULL_BLOCK_CATALOG.map((b) => [b.type, b])
+);
 
 export const BLOCK_DEFINITIONS: BlockDefinition[] = FULL_BLOCK_CATALOG.map((b) => ({
   type: b.type,
@@ -105,35 +109,36 @@ function esc(val: string | undefined): string {
   return JSON.stringify(val ?? '');
 }
 
-function compileExpr(node: BlockNode, key: string, allNodes: Record<string, BlockNode>, fallback = ''): string {
+function compileExpr(
+  node: BlockNode,
+  key: string,
+  allNodes: Record<string, BlockNode>,
+  extTemplates: Record<string, string>,
+  fallback = ''
+): string {
   const inp = node.inputs?.[key];
   if (!inp) return esc(fallback);
   if (inp.kind === 'block' && inp.blockId && allNodes[inp.blockId]) {
     const child = allNodes[inp.blockId];
-    switch (child.type) {
-      case 'data.get_var': {
-        const vname = (child.inputs?.name?.value || 'x').replace(/[^a-zA-Z0-9_]/g, '_');
-        return `__state[${esc(vname)}]`;
-      }
-      case 'math.random': {
-        const min = Number(child.inputs?.min?.value || 1);
-        const max = Number(child.inputs?.max?.value || 100);
-        return `(Math.floor(Math.random() * (${max} - ${min} + 1)) + ${min})`;
-      }
-      case 'str.concat':
-        return `(String(${compileExpr(child, 'a', allNodes)}) + String(${compileExpr(child, 'b', allNodes)}))`;
-      default:
-        return esc('');
+    const tpl = CATALOG_MAP[child.type]?.emit || extTemplates[child.type];
+    if (tpl) {
+      return tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => compileExpr(child, k, allNodes, extTemplates));
     }
+    return esc('');
   }
   return esc(inp.value ?? fallback);
 }
 
-function compileNode(node: BlockNode, allNodes: Record<string, BlockNode>, extTemplates: Record<string, string>, indent = ''): string[] {
+function compileNode(
+  node: BlockNode,
+  allNodes: Record<string, BlockNode>,
+  extTemplates: Record<string, string>,
+  indent = ''
+): string[] {
   if (node.disabled) return [`${indent}// (disabled) ${node.type}`];
   const lines: string[] = [`${indent}wb.trace(${esc(node.id)});`];
 
-  const compileBranch = (branchKey: string, nextIndent: string): string[] => {
+  const compileBranch = (branchKey: string, nextIndent: string): string => {
     const out: string[] = [];
     let curId = node.branches?.[branchKey] || null;
     const seen = new Set<string>();
@@ -142,130 +147,25 @@ function compileNode(node: BlockNode, allNodes: Record<string, BlockNode>, extTe
       out.push(...compileNode(allNodes[curId], allNodes, extTemplates, nextIndent));
       curId = allNodes[curId].next || null;
     }
-    return out;
+    return out.join('\n');
   };
 
-  switch (node.type) {
-    case 'event.on_start':
-      lines.push(`${indent}console.info("▶ 程式啟動");`);
-      break;
-    case 'event.on_key':
-      lines.push(`${indent}wb.onKey(${compileExpr(node, 'key', allNodes)}, async () => {`);
-      lines.push(...compileBranch('body', indent + '  '));
-      lines.push(`${indent}});`);
-      break;
-    case 'event.broadcast':
-      lines.push(`${indent}wb.broadcast(${compileExpr(node, 'name', allNodes)}, ${compileExpr(node, 'payload', allNodes)});`);
-      break;
-    case 'control.repeat': {
-      const times = Math.max(0, Math.min(1000, Number(node.inputs?.times?.value || 3)));
-      const inner = compileBranch('body', indent + '    ');
-      lines.push(`${indent}{`);
-      lines.push(`${indent}  const __t0 = Date.now();`);
-      lines.push(`${indent}  for (let __i = 1; __i <= ${times}; __i++) {`);
-      lines.push(`${indent}    wb.loopGuard(__t0, __i);`);
-      if (inner.length > 0) lines.push(...inner);
-      else lines.push(`${indent}    wb.print("循環 #" + __i);`);
-      lines.push(`${indent}  }`);
-      lines.push(`${indent}}`);
-      break;
-    }
-    case 'control.if_else':
-      lines.push(`${indent}if (${node.inputs?.cond?.value === 'false' ? 'false' : 'true'}) {`);
-      lines.push(...compileBranch('body', indent + '  '));
-      lines.push(`${indent}} else {`);
-      lines.push(...compileBranch('else', indent + '  '));
-      lines.push(`${indent}}`);
-      break;
-    case 'control.wait':
-      lines.push(`${indent}await wb.wait(${Number(node.inputs?.ms?.value || 500)});`);
-      break;
-    case 'control.try_catch':
-      lines.push(`${indent}try {`);
-      lines.push(...compileBranch('body', indent + '  '));
-      lines.push(`${indent}} catch (__err) {`);
-      lines.push(`${indent}  console.error(__err.message || __err);`);
-      lines.push(...compileBranch('catch', indent + '  '));
-      lines.push(`${indent}}`);
-      break;
-    case 'data.set_var': {
-      const name = (node.inputs?.name?.value || 'x').replace(/[^a-zA-Z0-9_]/g, '_');
-      lines.push(`${indent}__state[${esc(name)}] = ${compileExpr(node, 'value', allNodes)};`);
-      lines.push(`${indent}console.log(${esc(name)}, "=", __state[${esc(name)}]);`);
-      break;
-    }
-    case 'fn.define': {
-      const fnName = (node.inputs?.name?.value || 'myFunc').replace(/[^a-zA-Z0-9_]/g, '_');
-      lines.push(`${indent}__fns[${esc(fnName)}] = async () => {`);
-      lines.push(...compileBranch('body', indent + '  '));
-      lines.push(`${indent}};`);
-      break;
-    }
-    case 'fn.call': {
-      const fnName = (node.inputs?.name?.value || 'myFunc').replace(/[^a-zA-Z0-9_]/g, '_');
-      lines.push(`${indent}if (__fns[${esc(fnName)}]) await __fns[${esc(fnName)}]();`);
-      break;
-    }
-    case 'ui.heading':
-      lines.push(`${indent}wb.heading(${compileExpr(node, 'text', allNodes)});`);
-      break;
-    case 'ui.print':
-      lines.push(`${indent}wb.print(${compileExpr(node, 'text', allNodes)});`);
-      break;
-    case 'ui.card':
-      lines.push(`${indent}wb.card(${compileExpr(node, 'title', allNodes)}, ${compileExpr(node, 'body', allNodes)});`);
-      break;
-    case 'ui.button':
-      lines.push(`${indent}wb.createButton(${compileExpr(node, 'label', allNodes)}, () => wb.print(${compileExpr(node, 'message', allNodes)}));`);
-      break;
-    case 'ui.toast':
-      lines.push(`${indent}wb.toast(${compileExpr(node, 'text', allNodes)});`);
-      break;
-    case 'canvas.create':
-      lines.push(`${indent}wb.createCanvas(${Number(node.inputs?.width?.value || 300)}, ${Number(node.inputs?.height?.value || 180)});`);
-      break;
-    case 'canvas.rect':
-      lines.push(
-        `${indent}wb.drawRect(${Number(node.inputs?.x?.value || 24)}, ${Number(node.inputs?.y?.value || 24)}, ${Number(node.inputs?.w?.value || 80)}, ${Number(node.inputs?.h?.value || 50)}, "#0a0a0a");`
-      );
-      break;
-    case 'audio.beep':
-      lines.push(`${indent}wb.beep(${Number(node.inputs?.freq?.value || 523)}, ${Number(node.inputs?.ms?.value || 160)});`);
-      break;
-    case 'net.http_fetch': {
-      const urlExpr = compileExpr(node, 'url', allNodes);
-      const useProxy = node.inputs?.useProxy?.value === 'true';
-      const target = useProxy ? `("https://proxy.code.wusper.com/?url=" + encodeURIComponent(${urlExpr}))` : urlExpr;
-      lines.push(`${indent}try {`);
-      lines.push(`${indent}  const __res = await fetch(${target});`);
-      lines.push(`${indent}  const __txt = await __res.text();`);
-      lines.push(`${indent}  wb.print("HTTP " + __res.status + ": " + __txt.slice(0, 180));`);
-      lines.push(`${indent}} catch (__e) { console.error("網路錯誤:", __e.message || __e); }`);
-      break;
-    }
-    case 'sys.storage_set':
-      lines.push(`${indent}wb.storageSet(${compileExpr(node, 'key', allNodes)}, ${compileExpr(node, 'value', allNodes)});`);
-      break;
-    case 'debug.log':
-      lines.push(`${indent}console.log(${compileExpr(node, 'message', allNodes)});`);
-      break;
-    case 'debug.timer_start':
-      lines.push(`${indent}wb.timerStart(${compileExpr(node, 'label', allNodes)});`);
-      break;
-    case 'debug.timer_end':
-      lines.push(`${indent}wb.timerEnd(${compileExpr(node, 'label', allNodes)});`);
-      break;
-    default: {
-      const tpl = extTemplates[node.type];
-      if (tpl) {
-        const rendered = tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => compileExpr(node, k, allNodes));
-        lines.push(`${indent}${rendered}`);
-      } else {
-        lines.push(`${indent}console.warn("未知積木:", ${esc(node.type)});`);
+  const def = CATALOG_MAP[node.type];
+  const tpl = def?.emit || extTemplates[node.type];
+
+  if (tpl) {
+    const rendered = tpl.replace(/\{\{(\w+)\}\}/g, (_, key) => {
+      if (key === 'body' || key === 'else' || key === 'catch') {
+        return compileBranch(key, indent + '  ');
       }
-      break;
-    }
+      return compileExpr(node, key, allNodes, extTemplates);
+    });
+    const isExprOnly = def && (def.shape === 'expression' || def.shape === 'boolean');
+    lines.push(isExprOnly ? `${indent}void (${rendered});` : `${indent}${rendered}`);
+  } else {
+    lines.push(`${indent}console.warn("未知積木:", ${esc(node.type)});`);
   }
+
   return lines;
 }
 
@@ -283,7 +183,6 @@ export function transpileAstToJs(ast: ProjectAst, extensions: BlockExtensionMani
     ''
   ];
 
-  // Compile non-main helper modules first so functions are registered before main runs
   const orderedModules = [
     ...ast.modules.filter((m) => m.name !== 'main'),
     ...ast.modules.filter((m) => m.name === 'main')

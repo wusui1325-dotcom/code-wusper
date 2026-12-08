@@ -14,6 +14,7 @@ import {
   Lock,
   Play,
   Search,
+  Settings,
   Trash2,
   Upload,
   X
@@ -59,6 +60,9 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
   const [branchDrawer, setBranchDrawer] = useState<UnifiedProject | null>(null);
   const [newBranchName, setNewBranchName] = useState('');
   const [analyticsDrawer, setAnalyticsDrawer] = useState<UnifiedProject | null>(null);
+  const [settingsTarget, setSettingsTarget] = useState<UnifiedProject | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editDesc, setEditDesc] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<UnifiedProject | null>(null);
   const [deleteConfirmName, setDeleteConfirmName] = useState('');
 
@@ -198,6 +202,18 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
       });
     }
     setNewBranchName('');
+    await reload();
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!settingsTarget || !editName.trim()) return;
+    if (settingsTarget.source === 'cloud') {
+      await api.updateProject(settingsTarget.slug, { name: editName.trim(), description: editDesc });
+    } else if (settingsTarget.rawGuest) {
+      await saveGuestProject({ ...settingsTarget.rawGuest, name: editName.trim(), description: editDesc });
+    }
+    setSettingsTarget(null);
     await reload();
   };
 
@@ -396,6 +412,7 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
                 <BarChart3 size={13} strokeWidth={1.75} />
                 數據
               </button>
+              <button type="button" className="btn btn-icon btn-sm" onClick={() => { setSettingsTarget(p); setEditName(p.name); setEditDesc(p.description); }} title="專案設定與重命名"><Settings size={14} strokeWidth={1.75} /></button>
               <button type="button" className="btn btn-icon btn-sm" onClick={() => handleExportWcode(p)} title="匯出 .wcode">
                 <Download size={14} strokeWidth={1.75} />
               </button>
@@ -518,6 +535,30 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Project Settings & Rename Modal */}
+      {settingsTarget && (
+        <div className="modal-backdrop" onClick={() => setSettingsTarget(null)}>
+          <form className="modal-panel" onClick={(e) => e.stopPropagation()} onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 17 }}>專案設定</h3>
+              <button type="button" className="btn btn-icon btn-ghost" onClick={() => setSettingsTarget(null)}><X size={16} /></button>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 13, marginBottom: 6 }}>專案名稱</label>
+              <input className="input" value={editName} onChange={(e) => setEditName(e.target.value)} required />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 13, marginBottom: 6 }}>簡介</label>
+              <input className="input" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="btn" onClick={() => setSettingsTarget(null)}>取消</button>
+              <button type="submit" className="btn btn-primary">儲存設定</button>
+            </div>
+          </form>
         </div>
       )}
 
