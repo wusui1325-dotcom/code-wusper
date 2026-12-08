@@ -25,9 +25,9 @@ import {
   Square,
   Star,
   Terminal,
-  Trash2,
   X
 } from 'lucide-react';
+import { PegboardCanvas, autoArrangeAst, type BlockDefinition as EngineBlockDef, type ColorMode } from '@code-wusper/engine';
 import { UserProfile, api } from '../lib/api';
 import {
   BLOCK_CATEGORIES,
@@ -48,6 +48,7 @@ import {
 } from '../lib/extensions';
 import { LocalProject, getGuestProjectBySlug, saveGuestProject } from '../lib/guestDb';
 import { exportStandaloneHtml } from '../lib/exportHtml';
+import { FULL_BLOCK_CATALOG } from '../lib/blocksCatalog';
 import { adaptJavaScriptToExtension, fetchAndAdaptExternalUrl } from '../lib/externalAdapter';
 
 interface ConsoleEntry {
@@ -69,14 +70,6 @@ interface EditorPageProps {
 }
 
 const SANDBOX_URL = 'https://sandbox.wusper.com';
-
-function estimateBlockHeight(node: BlockNode): number {
-  const inputCount = Object.keys(node.inputs || {}).length;
-  if (inputCount === 0) return 44;
-  return 44 + inputCount * 34 + 6;
-}
-
-const BLOCK_VERTICAL_GAP = 14;
 
 export function EditorPage({ user }: EditorPageProps) {
   const { project: projectSlug, branch = 'main', username } = useParams();
@@ -116,10 +109,38 @@ export function EditorPage({ user }: EditorPageProps) {
   const [logs, setLogs] = useState<ConsoleEntry[]>([]);
   const [errorBlockId, setErrorBlockId] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<'blocks' | 'canvas' | 'preview'>('canvas');
+  const [colorMode, setColorMode] = useState<ColorMode>('semantic');
 
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const dragOffsetRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
-  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const engineDefinitions: Record<string, EngineBlockDef> = useMemo(() => {
+    const map: Record<string, EngineBlockDef> = {};
+    for (const b of FULL_BLOCK_CATALOG) {
+      map[b.type] = {
+        type: b.type,
+        category: b.category,
+        label: b.label,
+        shape: b.shape,
+        returnType: b.returnType,
+        accentColor: b.accentColor,
+        slots: b.slots,
+        branches: b.branches
+      };
+    }
+    for (const ext of extensions) {
+      for (const b of ext.blocks) {
+        map[b.type] = {
+          type: b.type,
+          category: b.category,
+          label: b.label,
+          shape: b.shape,
+          returnType: b.returnType,
+          accentColor: b.accentColor,
+          slots: b.slots,
+          branches: b.branches
+        };
+      }
+    }
+    return map;
+  }, [extensions]);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
 
@@ -335,84 +356,24 @@ export function EditorPage({ user }: EditorPageProps) {
 
   const addBlock = (def: BlockDefinition) => {
     if (readOnly) return;
-    const existing = Object.values(activeModule.nodes);
-    const nextY = existing.reduce((maxBottom, n) => {
-      const bottom = n.pos.y + estimateBlockHeight(n) + BLOCK_VERTICAL_GAP;
-      return Math.max(maxBottom, bottom);
-    }, 56);
-
+    const engDef = engineDefinitions[def.type];
     const id = `blk_${Date.now().toString(36)}`;
+    const branches = engDef?.branches
+      ? Object.fromEntries(engDef.branches.map((b) => [b.name, null]))
+      : undefined;
     const newNode: BlockNode = {
       id,
       type: def.type,
-      pos: { x: 64, y: nextY },
+      pos: { x: 420, y: 80 + (Object.keys(activeModule.nodes).length % 8) * 56 },
       inputs: def.defaultInputs ? JSON.parse(JSON.stringify(def.defaultInputs)) : undefined,
+      branches,
       next: null
     };
     updateActiveModuleNodes({ ...activeModule.nodes, [id]: newNode });
   };
 
   const autoOrganize = () => {
-    const sorted = Object.values(activeModule.nodes).sort((a, b) => a.pos.y - b.pos.y);
-    const organized: Record<string, BlockNode> = {};
-    let cursorY = 56;
-    for (const n of sorted) {
-      organized[n.id] = { ...n, pos: { x: 64, y: cursorY } };
-      cursorY += estimateBlockHeight(n) + BLOCK_VERTICAL_GAP;
-    }
-    updateActiveModuleNodes(organized);
-  };
-
-  const updateInput = (nodeId: string, key: string, value: string) => {
-    if (readOnly) return;
-    const node = activeModule.nodes[nodeId];
-    if (!node) return;
-    const nextNode: BlockNode = {
-      ...node,
-      inputs: {
-        ...(node.inputs || {}),
-        [key]: { kind: node.inputs?.[key]?.kind || 'literal', value }
-      }
-    };
-    updateActiveModuleNodes({ ...activeModule.nodes, [nodeId]: nextNode });
-  };
-
-  const deleteBlock = (nodeId: string) => {
-    if (readOnly) return;
-    const nextNodes = { ...activeModule.nodes };
-    delete nextNodes[nodeId];
-    updateActiveModuleNodes(nextNodes);
-  };
-
-  const handlePointerDown = (e: React.PointerEvent, node: BlockNode) => {
-    if (readOnly || (e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'BUTTON') return;
-    const rect = canvasRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setDraggingId(node.id);
-    dragOffsetRef.current = {
-      dx: e.clientX - rect.left - node.pos.x,
-      dy: e.clientY - rect.top - node.pos.y
-    };
-  };
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!draggingId || !canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const x = Math.max(16, Math.round((e.clientX - rect.left - dragOffsetRef.current.dx) / 11) * 11);
-    const y = Math.max(16, Math.round((e.clientY - rect.top - dragOffsetRef.current.dy) / 11) * 11);
-    const node = activeModule.nodes[draggingId];
-    if (!node) return;
-    const nextModules = ast.modules.map((m) =>
-      m.id === activeModule.id ? { ...m, nodes: { ...m.nodes, [draggingId]: { ...node, pos: { x, y } } } } : m
-    );
-    setAst({ ...ast, modules: nextModules });
-  };
-
-  const handlePointerUp = () => {
-    if (draggingId) {
-      setDraggingId(null);
-      persistAst(ast);
-    }
+    persistAst(autoArrangeAst(ast, activeModule.id, engineDefinitions));
   };
 
   const toggleFavorite = (type: string) => {
@@ -430,7 +391,6 @@ export function EditorPage({ user }: EditorPageProps) {
     return catOk && qOk;
   });
 
-  const nodes = Object.values(activeModule.nodes || {});
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 63px)' }}>
@@ -670,100 +630,33 @@ export function EditorPage({ user }: EditorPageProps) {
               )}
             </div>
 
-            <button type="button" className="btn btn-sm" style={{ padding: '4px 10px', fontSize: 12 }} onClick={autoOrganize}>
-              <RotateCcw size={12} strokeWidth={1.75} />
-              整理排版
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                onClick={() => setColorMode((m) => (m === 'semantic' ? 'mono' : 'semantic'))}
+                title="切換純黑白 / 語意微色模式"
+              >
+                {colorMode === 'mono' ? '純黑白' : '語意微色'}
+              </button>
+              <button type="button" className="btn btn-sm" style={{ padding: '4px 10px', fontSize: 12 }} onClick={autoOrganize}>
+                <RotateCcw size={12} strokeWidth={1.75} />
+                整理排版
+              </button>
+            </div>
           </div>
 
-          <div
-            ref={canvasRef}
-            className="pegboard-grid"
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            style={{
-              flex: 1,
-              position: 'relative',
-              overflow: 'auto',
-              userSelect: 'none'
-            }}
-          >
-            <div style={{ position: 'relative', minHeight: 820, minWidth: 680 }}>
-              {nodes.map((node) => {
-                const def = allDefinitions.find((d) => d.type === node.type);
-                const isHat = def?.shape === 'hat';
-                const entries = Object.entries(node.inputs || {});
-                return (
-                  <div
-                    key={node.id}
-                    onPointerDown={(e) => handlePointerDown(e, node)}
-                    style={{
-                      position: 'absolute',
-                      left: node.pos.x,
-                      top: node.pos.y,
-                      width: 340,
-                      padding: '10px 14px',
-                      borderRadius: isHat ? '20px 20px 12px 12px' : 14,
-                      background: isHat ? 'var(--accent)' : 'var(--bg-elevated)',
-                      color: isHat ? 'var(--accent-fg)' : 'var(--text-primary)',
-                      border: `1px solid ${
-                        errorBlockId === node.id
-                          ? 'var(--danger)'
-                          : draggingId === node.id
-                          ? 'var(--text-primary)'
-                          : 'var(--border-strong)'
-                      }`,
-                      borderLeft: isHat ? undefined : `4px solid ${def?.accentColor || 'var(--text-primary)'}`,
-                      boxShadow: draggingId === node.id ? 'var(--shadow-md)' : 'var(--shadow-sm)',
-                      cursor: readOnly ? 'default' : 'grab',
-                      transition: draggingId === node.id ? 'none' : 'box-shadow 0.2s var(--spring)',
-                      zIndex: draggingId === node.id ? 20 : 1
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, height: 22 }}>
-                      <span style={{ fontSize: 13, fontWeight: 650 }}>{def?.label || node.type}</span>
-                      {!readOnly && (
-                        <button
-                          type="button"
-                          onClick={() => deleteBlock(node.id)}
-                          style={{
-                            border: 'none',
-                            background: 'transparent',
-                            color: isHat ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                            cursor: 'pointer',
-                            padding: 2,
-                            display: 'inline-flex',
-                            alignItems: 'center'
-                          }}
-                          title="刪除積木"
-                        >
-                          <Trash2 size={13} strokeWidth={1.75} />
-                        </button>
-                      )}
-                    </div>
-
-                    {entries.length > 0 && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-                        {entries.map(([key, inp]) => (
-                          <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, height: 28 }}>
-                            <span style={{ fontSize: 11, color: 'var(--text-secondary)', width: 56, flexShrink: 0, fontFamily: 'monospace' }}>
-                              {key}
-                            </span>
-                            <input
-                              className="input"
-                              style={{ padding: '4px 10px', fontSize: 12, borderRadius: 8, height: 28 }}
-                              value={inp.value ?? ''}
-                              disabled={readOnly}
-                              onChange={(e) => updateInput(node.id, key, e.target.value)}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+          <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+            <PegboardCanvas
+              ast={ast}
+              activeModuleId={activeModule.id}
+              definitions={engineDefinitions}
+              readOnly={readOnly}
+              colorMode={colorMode}
+              highlightedBlockId={errorBlockId}
+              onChange={persistAst}
+            />
           </div>
         </section>
 

@@ -16,6 +16,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm install --no-audit --no-fund
+      - name: Typecheck WusperBlock Engine
+        run: npm --workspace @code-wusper/engine run typecheck
       - name: Typecheck & Build Web SPA
         run: npm run build:web
       - name: Bundle Cloudflare Workers
