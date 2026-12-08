@@ -5,6 +5,7 @@ import {
   BookOpen,
   Compass,
   FolderKanban,
+  Image as ImageIcon,
   LogIn,
   LogOut,
   Monitor,
@@ -86,6 +87,10 @@ export function Navbar({ user, dark, onToggleDark, onLogout }: NavbarProps) {
             <Link to="/extensions" className="btn btn-ghost btn-sm">
               <Puzzle size={16} strokeWidth={1.75} />
               擴充市場
+            </Link>
+            <Link to="/media" className="btn btn-ghost btn-sm">
+              <ImageIcon size={16} strokeWidth={1.75} />
+              媒體創作
             </Link>
           </nav>
 

@@ -1,3 +1,4 @@
+import { EXTENDED_BLOCK_CATALOG } from './blocksCatalogExtended';
 // Full 10-category built-in block catalog (502 compilable blocks) aligned with @code-wusper/engine contract
 
 export type ValueType = 'number' | 'string' | 'boolean' | 'object' | 'array' | 'any';
@@ -42,7 +43,7 @@ export const TEN_CATEGORIES = [
   { id: 'debug', label: '除錯', color: '#16a34a' }
 ] as const;
 
-export const FULL_BLOCK_CATALOG: FullBlockDefinition[] = [
+const BASE_BLOCK_CATALOG: FullBlockDefinition[] = [
   {
     "type": "event.on_start",
     "category": "events",
@@ -9889,3 +9890,5 @@ export const FULL_BLOCK_CATALOG: FullBlockDefinition[] = [
     "emit": "for(const k of Object.keys(__state)) delete __state[k]; wb.syncInspector(__state);"
   }
 ];
+
+export const FULL_BLOCK_CATALOG: FullBlockDefinition[] = [...BASE_BLOCK_CATALOG, ...EXTENDED_BLOCK_CATALOG];

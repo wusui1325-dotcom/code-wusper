@@ -12,6 +12,7 @@ import {
   GitFork,
   HelpCircle,
   History,
+  Image as ImageIcon,
   Link2,
   Maximize2,
   Monitor,
@@ -55,6 +56,7 @@ import {
 } from '../lib/extensions';
 import { LocalProject, createGuestProject, getGuestProjectBySlug, saveGuestProject } from '../lib/guestDb';
 import { exportStandaloneHtml } from '../lib/exportHtml';
+import { MediaStudio } from '../components/MediaStudioModal';
 import { FULL_BLOCK_CATALOG } from '../lib/blocksCatalog';
 import { adaptJavaScriptToExtension, fetchAndAdaptExternalUrl } from '../lib/externalAdapter';
 
@@ -94,6 +96,7 @@ export function EditorPage({ user }: EditorPageProps) {
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [mediaOpen, setMediaOpen] = useState(false);
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [pubNote, setPubNote] = useState('');
@@ -578,6 +581,12 @@ export function EditorPage({ user }: EditorPageProps) {
             <span className="hide-mobile">程式碼</span>
           </button>
           {!readOnly && (
+            <button type="button" className="btn btn-sm" onClick={() => setMediaOpen(true)} title="開啟媒體引用與創作區">
+              <ImageIcon size={14} strokeWidth={1.75} />
+              <span className="hide-mobile">媒體區</span>
+            </button>
+          )}
+          {!readOnly && (
             <button type="button" className="btn btn-sm" onClick={() => setPublishModalOpen(true)}>
               <Rocket size={14} strokeWidth={1.75} />
               <span>發布</span>
@@ -991,7 +1000,25 @@ export function EditorPage({ user }: EditorPageProps) {
         </section>
       </div>
 
-                        {/* Publish Settings & Result Modal */}
+                              {/* Media Assets & Creation Studio Modal */}
+      {mediaOpen && (
+        <MediaStudio
+          onClose={() => setMediaOpen(false)}
+          onInsertBlock={(blockType, inputs) => {
+            const id = `blk_${Date.now().toString(36)}`;
+            const newNode: BlockNode = {
+              id,
+              type: blockType,
+              pos: { x: 420, y: 80 + (Object.keys(activeModule.nodes).length % 8) * 56 },
+              inputs,
+              next: null
+            };
+            updateActiveModuleNodes({ ...activeModule.nodes, [id]: newNode });
+          }}
+        />
+      )}
+
+      {/* Publish Settings & Result Modal */}
       {publishModalOpen && (
         <div className="modal-backdrop" onClick={() => setPublishModalOpen(false)}>
           <div className="modal-panel" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>

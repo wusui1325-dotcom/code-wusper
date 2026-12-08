@@ -11,6 +11,7 @@ const PublicProjectPage = lazy(() => import('./pages/PublicProjectPage').then((m
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const DocsPage = lazy(() => import('./pages/DocsPage').then((m) => ({ default: m.DocsPage })));
 const ExtensionsPage = lazy(() => import('./pages/ExtensionsPage').then((m) => ({ default: m.ExtensionsPage })));
+const MediaPage = lazy(() => import('./pages/MediaPage').then((m) => ({ default: m.MediaPage })));
 
 function PageLoader() {
   return (
@@ -59,6 +60,7 @@ export function App() {
           <Route path="/settings" element={<SettingsPage user={user} />} />
           <Route path="/docs" element={<DocsPage />} />
           <Route path="/extensions" element={<ExtensionsPage />} />
+          <Route path="/media" element={<MediaPage />} />
           <Route path="/:username/:project/:branch/edit" element={<EditorPage user={user} />} />
           <Route path="/:project/:branch/edit" element={<EditorPage user={user} />} />
           <Route path="/:username/:project" element={<PublicProjectPage />} />

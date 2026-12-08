@@ -998,6 +998,76 @@ app.post('/api/publish/:slug/:branch/rollback', async (c) => {
   return c.json({ ok: true, rolledBackTo: body.version });
 });
 
+
+// Media Assets Upload, List, and Public Serve via Cloudflare R2
+app.post('/api/media/upload', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  const username = user ? user.username : 'guest';
+  const body = await c.req.json<{ name?: string; mimeType?: string; base64?: string }>().catch(() => ({}));
+  if (!body.base64 || !body.mimeType) return c.json({ error: 'INVALID_MEDIA' }, 400);
+
+  const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml', 'audio/mpeg', 'audio/wav', 'audio/ogg', 'video/mp4', 'video/webm'];
+  if (!allowed.includes(body.mimeType)) {
+    return c.json({ error: 'UNSUPPORTED_MIME', message: '不支援的媒體格式' }, 400);
+  }
+
+  const binStr = atob(body.base64);
+  if (binStr.length > 4 * 1024 * 1024) {
+    return c.json({ error: 'FILE_TOO_LARGE', message: '單檔不可超過 4MB' }, 413);
+  }
+  const bytes = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+
+  const ext = body.mimeType.split('/')[1].replace('svg+xml', 'svg').replace('mpeg', 'mp3').replace('jpeg', 'jpg');
+  const id = `med_${randomHex(8)}`;
+  const filename = `${id}.${ext}`;
+  const r2Key = `media/${username}/${filename}`;
+  const kind = body.mimeType.startsWith('audio/') ? 'audio' : body.mimeType.startsWith('video/') ? 'video' : 'image';
+
+  await c.env.R2.put(r2Key, bytes, {
+    httpMetadata: { contentType: body.mimeType },
+    customMetadata: { originalName: (body.name || filename).slice(0, 80), kind }
+  });
+
+  return c.json({
+    ok: true,
+    id,
+    name: body.name || filename,
+    kind,
+    url: `https://code.wusper.com/api/media/${encodeURIComponent(username)}/${encodeURIComponent(filename)}`
+  }, 201);
+});
+
+app.get('/api/media/list', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  const username = user ? user.username : 'guest';
+  const listed = await c.env.R2.list({ prefix: `media/${username}/`, limit: 50 });
+  const assets = listed.objects.map((o) => {
+    const filename = o.key.split('/').pop() || o.key;
+    const kind = filename.match(/\.(mp3|wav|ogg)$/i) ? 'audio' : filename.match(/\.(mp4|webm)$/i) ? 'video' : 'image';
+    return {
+      id: filename.split('.')[0],
+      name: o.customMetadata?.originalName || filename,
+      kind,
+      url: `https://code.wusper.com/api/media/${encodeURIComponent(username)}/${encodeURIComponent(filename)}`,
+      createdAt: o.uploaded.getTime()
+    };
+  });
+  return c.json({ assets });
+});
+
+app.get('/api/media/:username/:filename', async (c) => {
+  const username = c.req.param('username').toLowerCase();
+  const filename = c.req.param('filename');
+  const obj = await c.env.R2.get(`media/${username}/${filename}`);
+  if (!obj) return c.json({ error: 'NOT_FOUND' }, 404);
+  const headers = new Headers();
+  headers.set('Content-Type', obj.httpMetadata?.contentType || 'application/octet-stream');
+  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  headers.set('Access-Control-Allow-Origin', '*');
+  return new Response(obj.body, { headers });
+});
+
 export default {
   fetch: app.fetch,
 
