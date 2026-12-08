@@ -1,15 +1,24 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { UserProfile, api } from './lib/api';
 import { Navbar } from './components/Navbar';
 import { HomePage } from './pages/HomePage';
-import { AuthPage } from './pages/AuthPage';
-import { WorkbenchPage } from './pages/WorkbenchPage';
-import { EditorPage } from './pages/EditorPage';
-import { PublicProjectPage } from './pages/PublicProjectPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { DocsPage } from './pages/DocsPage';
-import { ExtensionsPage } from './pages/ExtensionsPage';
+
+const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
+const WorkbenchPage = lazy(() => import('./pages/WorkbenchPage').then((m) => ({ default: m.WorkbenchPage })));
+const EditorPage = lazy(() => import('./pages/EditorPage').then((m) => ({ default: m.EditorPage })));
+const PublicProjectPage = lazy(() => import('./pages/PublicProjectPage').then((m) => ({ default: m.PublicProjectPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const DocsPage = lazy(() => import('./pages/DocsPage').then((m) => ({ default: m.DocsPage })));
+const ExtensionsPage = lazy(() => import('./pages/ExtensionsPage').then((m) => ({ default: m.ExtensionsPage })));
+
+function PageLoader() {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh', color: 'var(--text-secondary)', fontSize: 13 }}>
+      載入中...
+    </div>
+  );
+}
 
 export function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -40,19 +49,21 @@ export function App() {
         onToggleDark={() => setDark((d) => !d)}
         onLogout={handleLogout}
       />
-      <Routes>
-        <Route path="/" element={<HomePage user={user} />} />
-        <Route path="/auth/login" element={<AuthPage onAuthSuccess={setUser} />} />
-        <Route path="/auth/register" element={<AuthPage onAuthSuccess={setUser} />} />
-        <Route path="/auth/oauth-setup" element={<AuthPage onAuthSuccess={setUser} />} />
-        <Route path="/workbench" element={<WorkbenchPage user={user} />} />
-        <Route path="/settings" element={<SettingsPage user={user} />} />
-        <Route path="/docs" element={<DocsPage />} />
-        <Route path="/extensions" element={<ExtensionsPage />} />
-        <Route path="/:username/:project/:branch/edit" element={<EditorPage user={user} />} />
-        <Route path="/:project/:branch/edit" element={<EditorPage user={user} />} />
-        <Route path="/:username/:project" element={<PublicProjectPage />} />
-      </Routes>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/" element={<HomePage user={user} />} />
+          <Route path="/auth/login" element={<AuthPage onAuthSuccess={setUser} />} />
+          <Route path="/auth/register" element={<AuthPage onAuthSuccess={setUser} />} />
+          <Route path="/auth/oauth-setup" element={<AuthPage onAuthSuccess={setUser} />} />
+          <Route path="/workbench" element={<WorkbenchPage user={user} />} />
+          <Route path="/settings" element={<SettingsPage user={user} />} />
+          <Route path="/docs" element={<DocsPage />} />
+          <Route path="/extensions" element={<ExtensionsPage />} />
+          <Route path="/:username/:project/:branch/edit" element={<EditorPage user={user} />} />
+          <Route path="/:project/:branch/edit" element={<EditorPage user={user} />} />
+          <Route path="/:username/:project" element={<PublicProjectPage />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

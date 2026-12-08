@@ -1,32 +1,35 @@
 # code.wusper.com
 
-現代黑白平面流線體視覺化積木開發平台，基於 **Cloudflare 全棧邊緣網路** 與純自研 **WusperBlock Engine** 建構。
+現代黑白平面流線體視覺化積木開發平台，採用純自研 **WusperBlock Engine (`@code-wusper/engine`)** 與 Cloudflare 全棧邊緣架構。
 
-## 架構概覽
+## 線上入口
+- 主站：[https://code.wusper.com](https://code.wusper.com)
+- 獨立隔離沙盒：[https://sandbox.wusper.com](https://sandbox.wusper.com)
+- 安全跨網域代理：[https://proxy.code.wusper.com/health](https://proxy.code.wusper.com/health)
 
-| 模組 | 路徑 | 部署目標 | 說明 |
-| --- | --- | --- | --- |
-| **前端 SPA** | `packages/web` | Cloudflare Pages (`code.wusper.com`) | React 18 + TypeScript + Vite + Lucide Icons，黑白流線設計系統、訪客 IndexedDB 工作台、釘板編輯器 |
-| **後端 API & 郵件驗證** | `packages/api` | Cloudflare Workers (`code.wusper.com/api/*`) | Hono API、Cloudflare D1 / R2 / KV 綁定、Email Worker 反向郵件驗證 (`register-verify@code.wusper.com`) |
-| **隔離執行沙盒** | `packages/sandbox` | Cloudflare Workers (`sandbox.wusper.com`) | 獨立網域 + 嚴格 CSP iframe 執行環境，透過 `postMessage` 與編輯器通訊 |
-| **安全網路代理** | `packages/proxy` | Cloudflare Workers (`proxy.code.wusper.com`) | 跨網域 CORS 代理，內建 SSRF 內網封鎖、KV 速率限制與 5MB 體積上限 |
+## Monorepo 結構
 
-## 核心路線圖
+| 套件 | 路徑 | 職責 |
+| --- | --- | --- |
+| **積木畫布引擎** | `packages/engine` | 純自研動態碰撞箱、SVG 貝茲曲線流線積木、2D 四叉樹磁吸、視口剔除、小地圖與 Undo/Redo |
+| **前端 SPA** | `packages/web` | React 18 + TypeScript + Vite，502 種內建積木、外部 JS 自動積木化、工作台、廣場、文件與擴充市場 |
+| **後端 API & Email Worker** | `packages/api` | Hono + Cloudflare Workers，D1 / R2 / KV 同步、OAuth 2.0 PKCE（Google / X / Microsoft）、Turnstile 與反向郵件驗證 |
+| **隔離沙盒** | `packages/sandbox` | 獨立網域 + 嚴格 CSP iframe 執行期，支援 Console、變數監視器與網路請求攔截 |
+| **安全代理** | `packages/proxy` | CORS 代理 Worker，內建 SSRF 內網封鎖、KV 限流與 5MB 體積上限 |
 
-- [x] **Phase 0（已上線基礎框架）**：GitHub 開源 Monorepo、Cloudflare D1 / R2 / KV / Pages / Workers 全棧佈建、三網域隔離架構、黑白流線體 UI 框架與 WusperBlock v0.1 轉譯執行閉環
-- [ ] **Phase 1**：OAuth (X / Google / Microsoft) 串接、Turnstile 整合與 Email Routing 規則啟用
-- [ ] **Phase 2**：WusperBlock SVG 貝茲曲線渲染、四叉樹磁吸碰撞與視口剔除（3,000+ 積木 60 FPS）
-- [ ] **Phase 3**：10 大分類完整內建積木庫與外部擴充套件系統
-- [ ] **Phase 4**：雲端分支快照同步、訪客專案合併匯入與數據統計看板
-- [ ] **Phase 5**：首頁廣場無限滾動、行動端觸控精修與安全壓測
+## 核心亮點
+- **502 種十大分類可編譯積木** + **外部 JavaScript / ES Module 自動積木化適配器**（支援 URL、上傳 `.js`、貼上程式碼與自動權限掃描）。
+- **多模組分頁、Git 風格分支管理（建立／合併／刪除）與 R2 版本快照還原**。
+- **零第三方積木庫依賴**，全站支援日間／夜間黑白流線主題與行動裝置三頁切換。
 
-## 本機開發
+## 本機開發與驗收
 
 ```bash
 npm install
 npm run dev:web
+npm --workspace @code-wusper/engine run typecheck
+python3 scripts/smoke_test.py
 ```
 
 ## 授權
-
 MIT License

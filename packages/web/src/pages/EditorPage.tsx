@@ -88,6 +88,8 @@ export function EditorPage({ user }: EditorPageProps) {
   const [favorites, setFavorites] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('wusper_fav_blocks') || '[]'); } catch { return []; } });
   const [blockSearch, setBlockSearch] = useState('');
   const [showCodeModal, setShowCodeModal] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
   const [showExtModal, setShowExtModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [commits, setCommits] = useState<CommitItem[]>([]);
@@ -405,12 +407,28 @@ export function EditorPage({ user }: EditorPageProps) {
     iframeRef.current?.contentWindow?.postMessage({ type: 'RUN', code: compiledJs }, SANDBOX_URL);
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((o) => !o);
+        setCmdQuery('');
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        if (running) handleStop();
+        else handleRun();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [running, compiledJs]);
+
   const handleStop = () => {
     setRunning(false);
     iframeRef.current?.contentWindow?.postMessage({ type: 'STOP' }, SANDBOX_URL);
   };
 
-  const addBlock = (def: BlockDefinition) => {
+  const addBlock = (def: BlockDefinition, dropPos?: { x: number; y: number }) => {
     if (readOnly) return;
     const engDef = engineDefinitions[def.type];
     const id = `blk_${Date.now().toString(36)}`;
@@ -420,7 +438,7 @@ export function EditorPage({ user }: EditorPageProps) {
     const newNode: BlockNode = {
       id,
       type: def.type,
-      pos: { x: 420, y: 80 + (Object.keys(activeModule.nodes).length % 8) * 56 },
+      pos: dropPos || { x: 420, y: 80 + (Object.keys(activeModule.nodes).length % 8) * 56 },
       inputs: def.defaultInputs ? JSON.parse(JSON.stringify(def.defaultInputs)) : undefined,
       branches,
       next: null
@@ -599,6 +617,8 @@ export function EditorPage({ user }: EditorPageProps) {
                 key={def.type}
                 type="button"
                 className="card"
+                draggable={!readOnly}
+                onDragStart={(e) => e.dataTransfer.setData('application/x-wusper-block', def.type)}
                 onClick={() => addBlock(def)}
                 disabled={readOnly}
                 style={{
@@ -700,6 +720,17 @@ export function EditorPage({ user }: EditorPageProps) {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="btn btn-sm hide-mobile"
+                  style={{ padding: '4px 10px', fontSize: 12 }}
+                  onClick={() => { setCmdOpen(true); setCmdQuery(''); }}
+                  title="快速搜尋並插入積木 (Ctrl+K)"
+                >
+                  <Search size={12} /> ⌘K
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-sm"
@@ -716,7 +747,19 @@ export function EditorPage({ user }: EditorPageProps) {
             </div>
           </div>
 
-          <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+          <div
+            style={{ flex: 1, minHeight: 0, position: 'relative' }}
+            onDragOver={(e) => { if (!readOnly) e.preventDefault(); }}
+            onDrop={(e) => {
+              if (readOnly) return;
+              const btype = e.dataTransfer.getData('application/x-wusper-block');
+              const def = allDefinitions.find((d) => d.type === btype);
+              if (!def) return;
+              e.preventDefault();
+              const rect = e.currentTarget.getBoundingClientRect();
+              addBlock(def, { x: Math.max(24, Math.round(e.clientX - rect.left - 80)), y: Math.max(24, Math.round(e.clientY - rect.top - 20)) });
+            }}
+          >
             <PegboardCanvas
               ast={ast}
               activeModuleId={activeModule.id}
@@ -895,6 +938,43 @@ export function EditorPage({ user }: EditorPageProps) {
           </div>
         </section>
       </div>
+
+            {/* Quick-Insert Command Palette (Ctrl/Cmd + K) */}
+      {cmdOpen && (
+        <div className="modal-backdrop" onClick={() => setCmdOpen(false)}>
+          <div className="modal-panel" style={{ maxWidth: 480, padding: 16 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ position: 'relative', marginBottom: 10 }}>
+              <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
+              <input
+                autoFocus
+                className="input"
+                style={{ paddingLeft: 34 }}
+                placeholder={`快速插入 ${allDefinitions.length} 種積木...（按 Esc 關閉）`}
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setCmdOpen(false); }}
+              />
+            </div>
+            <div style={{ maxHeight: 300, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {allDefinitions
+                .filter((d) => !cmdQuery.trim() || d.label.toLowerCase().includes(cmdQuery.toLowerCase()) || d.type.includes(cmdQuery.toLowerCase()))
+                .slice(0, 20)
+                .map((d) => (
+                  <button
+                    key={d.type}
+                    type="button"
+                    className="card"
+                    style={{ padding: '9px 12px', textAlign: 'left', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--text-primary)' }}
+                    onClick={() => { addBlock(d); setCmdOpen(false); }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 550 }}>{d.label}</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{d.type}</span>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Snapshot & Version History Modal */}
       {showHistoryModal && (
