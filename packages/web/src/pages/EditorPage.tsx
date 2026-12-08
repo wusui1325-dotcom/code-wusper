@@ -19,7 +19,10 @@ import {
   Tablet,
   Upload,
   Zap,
+  Copy,
+  ExternalLink,
   Play,
+  Rocket,
   Plus,
   Puzzle,
   RotateCcw,
@@ -91,6 +94,9 @@ export function EditorPage({ user }: EditorPageProps) {
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishResult, setPublishResult] = useState<{ demoUrl: string; consoleUrl: string } | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [cmdQuery, setCmdQuery] = useState('');
   const [showExtModal, setShowExtModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
@@ -402,6 +408,22 @@ export function EditorPage({ user }: EditorPageProps) {
     navigate(`/${local.slug}/${local.defaultBranch}/edit`);
   };
 
+  const handlePublish = async () => {
+    if (!projectSlug) return;
+    setPublishing(true);
+    try {
+      const res = await api.publish(projectSlug, branch, projectTitle, compiledJs);
+      setPublishResult({ demoUrl: res.demoUrl, consoleUrl: res.consoleUrl });
+    } catch (err) {
+      setLogs((prev) => [
+        ...prev,
+        { id: Date.now(), level: 'error', text: err instanceof Error ? err.message : '發布失敗', ts: new Date().toLocaleTimeString() }
+      ]);
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   const handleRun = () => {
     setLogs([]);
     setErrorBlockId(null);
@@ -536,6 +558,12 @@ export function EditorPage({ user }: EditorPageProps) {
             <Code2 size={14} strokeWidth={1.75} />
             <span className="hide-mobile">程式碼</span>
           </button>
+          {!readOnly && (
+            <button type="button" className="btn btn-sm" disabled={publishing} onClick={handlePublish}>
+              <Rocket size={14} strokeWidth={1.75} />
+              <span>{publishing ? '發布中...' : '發布'}</span>
+            </button>
+          )}
 
           {!running ? (
             <button type="button" className="btn btn-primary btn-sm" onClick={handleRun}>
@@ -944,7 +972,67 @@ export function EditorPage({ user }: EditorPageProps) {
         </section>
       </div>
 
-                  {/* Keyboard Shortcuts Help Modal */}
+                        {/* Publish Result Modal */}
+      {publishResult && (
+        <div className="modal-backdrop" onClick={() => setPublishResult(null)}>
+          <div className="modal-panel" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h3 style={{ margin: 0, fontSize: 17, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Rocket size={17} /> 發布成功
+              </h3>
+              <button type="button" className="btn btn-icon btn-ghost" onClick={() => setPublishResult(null)}><X size={16} /></button>
+            </div>
+            <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+              專案已成功上線，所有訪客執行日誌、變數與網路請求都會即時回傳至專屬控制台。
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>線上展示網址</div>
+                <div style={{ fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all', marginBottom: 8 }}>{publishResult.demoUrl}</div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <a href={publishResult.demoUrl} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
+                    <ExternalLink size={13} /> 開啟展示頁
+                  </a>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(publishResult.demoUrl);
+                      setCopiedUrl('demo');
+                      setTimeout(() => setCopiedUrl(null), 1500);
+                    }}
+                  >
+                    <Copy size={13} /> {copiedUrl === 'demo' ? '已複製' : '複製網址'}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>即時數據控制台</div>
+                <div style={{ fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all', marginBottom: 8 }}>{publishResult.consoleUrl}</div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <a href={publishResult.consoleUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
+                    <ExternalLink size={13} /> 開啟控制台
+                  </a>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(publishResult.consoleUrl);
+                      setCopiedUrl('console');
+                      setTimeout(() => setCopiedUrl(null), 1500);
+                    }}
+                  >
+                    <Copy size={13} /> {copiedUrl === 'console' ? '已複製' : '複製網址'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Keyboard Shortcuts Help Modal */}
       {helpOpen && (
         <div className="modal-backdrop" onClick={() => setHelpOpen(false)}>
           <div className="modal-panel" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>

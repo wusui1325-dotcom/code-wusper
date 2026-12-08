@@ -106,6 +106,11 @@ export const api = {
     request<{ projectName: string; ast: ProjectAst | null }>(
       `/api/projects/${encodeURIComponent(slug)}/branches/${encodeURIComponent(branch)}/snapshot`
     ),
+  publish: (slug: string, branch: string, title: string, compiledJs: string) =>
+    request<{ ok: boolean; username: string; slug: string; branch: string; demoUrl: string; consoleUrl: string }>('/api/publish', {
+      method: 'POST',
+      body: JSON.stringify({ slug, branch, title, compiledJs })
+    }),
   saveSnapshot: (slug: string, branch: string, ast: ProjectAst, message = 'Auto-save') =>
     request<{ ok: boolean; commitId: string; blockCount: number }>(
       `/api/projects/${encodeURIComponent(slug)}/branches/${encodeURIComponent(branch)}/snapshot`,

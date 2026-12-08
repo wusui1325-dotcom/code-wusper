@@ -893,6 +893,46 @@ app.get('/api/projects/:slug/commits/:commitId', async (c) => {
   return c.json({ ast: await obj.json() });
 });
 
+
+// Publish project branch to playground.wusper.com/demo/<username>/<slug>/<branch>
+app.post('/api/publish', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  const body = await c.req
+    .json<{ slug?: string; branch?: string; title?: string; compiledJs?: string }>()
+    .catch(() => ({}));
+
+  const slug = (body.slug || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '');
+  const branch = (body.branch || 'main').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+  const compiledJs = typeof body.compiledJs === 'string' ? body.compiledJs : '';
+
+  if (!slug || !branch || !compiledJs) {
+    return c.json({ error: 'INVALID_PUBLISH_PAYLOAD', message: '缺少專案名稱、分支或編譯程式碼' }, 400);
+  }
+  if (compiledJs.length > 512 * 1024) {
+    return c.json({ error: 'PAYLOAD_TOO_LARGE', message: '發布體積超過 512KB 上限' }, 413);
+  }
+
+  const username = user ? user.username : 'guest';
+  const r2Key = `published/${username}/${slug}/${branch}.json`;
+  const bundle = {
+    username,
+    slug,
+    branch,
+    title: (body.title || slug).trim(),
+    compiledJs,
+    publishedAt: Date.now()
+  };
+
+  await c.env.R2.put(r2Key, JSON.stringify(bundle), {
+    httpMetadata: { contentType: 'application/json' }
+  });
+
+  const demoUrl = `https://playground.wusper.com/demo/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/${encodeURIComponent(branch)}`;
+  const consoleUrl = `https://playground-console.wusper.com/demo/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/${encodeURIComponent(branch)}`;
+
+  return c.json({ ok: true, username, slug, branch, demoUrl, consoleUrl });
+});
+
 export default {
   fetch: app.fetch,
 
