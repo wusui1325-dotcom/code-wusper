@@ -6,8 +6,16 @@ import {
   hasPassingSpfAndDkim,
   normalizeEmail
 } from './email';
+import {
+  OAuthEnv,
+  OAuthProfile,
+  OAuthProvider,
+  buildAuthorizeUrl,
+  exchangeOAuthCode,
+  generatePkce
+} from './oauth';
 
-export interface Env {
+export interface Env extends OAuthEnv {
   DB: D1Database;
   R2: R2Bucket;
   KV: KVNamespace;
@@ -76,15 +84,28 @@ function getCookie(req: Request, name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+function sessionCookieHeader(token: string): string {
+  return `wusper_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`;
+}
+
+async function issueSession(env: Env, userId: string, username: string): Promise<string> {
+  const sessionToken = randomHex(32);
+  await env.KV.put(`session:${sessionToken}`, JSON.stringify({ userId, username }), {
+    expirationTtl: 60 * 60 * 24 * 30
+  });
+  return sessionToken;
+}
+
 async function getSessionUser(req: Request, env: Env) {
-  const token = getCookie(req, 'wusper_session') || req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '') || null;
+  const token =
+    getCookie(req, 'wusper_session') || req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '') || null;
   if (!token) return null;
   const raw = await env.KV.get(`session:${token}`);
   if (!raw) return null;
   const sess = JSON.parse(raw) as { userId: string; username: string };
-  const user = await env.DB.prepare(
-    'SELECT id, username, avatar_url, created_at FROM users WHERE id = ?'
-  ).bind(sess.userId).first();
+  const user = await env.DB.prepare('SELECT id, username, avatar_url, created_at FROM users WHERE id = ?')
+    .bind(sess.userId)
+    .first();
   return user || null;
 }
 
@@ -109,9 +130,17 @@ app.use(
   })
 );
 
-// Health check verifying D1, KV, R2 bindings
+// Health check verifying D1, KV, R2, OAuth, and Turnstile readiness
 app.get('/api/health', async (c) => {
-  const checks: Record<string, boolean> = { d1: false, kv: false, r2: false };
+  const checks: Record<string, boolean> = {
+    d1: false,
+    kv: false,
+    r2: false,
+    oauthGoogle: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+    oauthX: Boolean(c.env.X_CLIENT_ID && c.env.X_CLIENT_SECRET),
+    oauthMicrosoft: Boolean(c.env.MICROSOFT_CLIENT_ID && c.env.MICROSOFT_CLIENT_SECRET),
+    turnstile: Boolean(c.env.TURNSTILE_SECRET_KEY)
+  };
   try {
     const row = await c.env.DB.prepare('SELECT 1 as ok').first();
     checks.d1 = Boolean(row);
@@ -127,7 +156,7 @@ app.get('/api/health', async (c) => {
   return c.json({
     ok: checks.d1 && checks.kv && checks.r2,
     service: 'code.wusper.com-api',
-    version: '0.1.0',
+    version: '0.2.0',
     checks,
     ts: Date.now()
   });
@@ -138,6 +167,113 @@ app.get('/api/auth/me', async (c) => {
   const user = await getSessionUser(c.req.raw, c.env);
   if (!user) return c.json({ authenticated: false, user: null });
   return c.json({ authenticated: true, user });
+});
+
+// OAuth 2.0 + PKCE Start (Google, X, Microsoft)
+app.get('/api/auth/:provider', async (c) => {
+  const provider = c.req.param('provider') as OAuthProvider;
+  if (!['google', 'x', 'microsoft'].includes(provider)) {
+    return c.json({ error: 'UNSUPPORTED_PROVIDER' }, 404);
+  }
+  const state = randomHex(20);
+  const { verifier, challenge } = await generatePkce();
+  const authUrl = buildAuthorizeUrl(provider, c.env, state, challenge);
+  if (!authUrl) {
+    return c.redirect(`https://code.wusper.com/auth/login?error=${provider}_not_configured`);
+  }
+  await c.env.KV.put(`oauth:state:${state}`, JSON.stringify({ provider, verifier }), { expirationTtl: 600 });
+  return c.redirect(authUrl);
+});
+
+// OAuth 2.0 + PKCE Callback
+app.get('/api/auth/:provider/callback', async (c) => {
+  const provider = c.req.param('provider') as OAuthProvider;
+  if (!['google', 'x', 'microsoft'].includes(provider)) {
+    return c.redirect('https://code.wusper.com/auth/login?error=invalid_provider');
+  }
+  const code = c.req.query('code');
+  const state = c.req.query('state');
+  const errParam = c.req.query('error');
+  if (errParam || !code || !state) {
+    return c.redirect(`https://code.wusper.com/auth/login?error=${encodeURIComponent(errParam || 'missing_code')}`);
+  }
+
+  const rawState = await c.env.KV.get(`oauth:state:${state}`);
+  if (!rawState) {
+    return c.redirect('https://code.wusper.com/auth/login?error=state_expired');
+  }
+  await c.env.KV.delete(`oauth:state:${state}`);
+  const saved = JSON.parse(rawState) as { provider: OAuthProvider; verifier: string };
+  if (saved.provider !== provider) {
+    return c.redirect('https://code.wusper.com/auth/login?error=state_mismatch');
+  }
+
+  let profile: OAuthProfile;
+  try {
+    profile = await exchangeOAuthCode(provider, code, saved.verifier, c.env);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'oauth_exchange_failed';
+    return c.redirect(`https://code.wusper.com/auth/login?error=${encodeURIComponent(msg)}`);
+  }
+
+  // Check if this OAuth account is already bound
+  const linked = await c.env.DB.prepare(
+    `SELECT u.id, u.username FROM oauth_accounts oa JOIN users u ON oa.user_id = u.id
+     WHERE oa.provider = ? AND oa.provider_account_id = ?`
+  )
+    .bind(provider, profile.providerAccountId)
+    .first<{ id: string; username: string }>();
+
+  if (linked) {
+    const sessionToken = await issueSession(c.env, linked.id, linked.username);
+    c.header('Set-Cookie', sessionCookieHeader(sessionToken));
+    return c.redirect('https://code.wusper.com/workbench');
+  }
+
+  // First-time OAuth user -> store pending profile in KV and prompt for unique username
+  const pendingToken = randomHex(24);
+  await c.env.KV.put(`oauth:pending:${pendingToken}`, JSON.stringify(profile), { expirationTtl: 900 });
+  return c.redirect(
+    `https://code.wusper.com/auth/oauth-setup?token=${pendingToken}&provider=${provider}&suggested=${encodeURIComponent(
+      profile.suggestedUsername
+    )}`
+  );
+});
+
+// Complete first-time OAuth signup with unique username
+app.post('/api/auth/oauth/complete', async (c) => {
+  const body = await c.req.json<{ token?: string; username?: string }>().catch(() => ({}));
+  const username = (body.username || '').trim().toLowerCase();
+  if (!body.token || !USERNAME_RE.test(username) || RESERVED_USERNAMES.has(username)) {
+    return c.json({ error: 'INVALID_USERNAME', message: '用戶名需為 3–24 字元且不可為系統保留字' }, 400);
+  }
+
+  const raw = await c.env.KV.get(`oauth:pending:${body.token}`);
+  if (!raw) return c.json({ error: 'EXPIRED', message: 'OAuth 授權已過期，請重新登入' }, 410);
+  const profile = JSON.parse(raw) as OAuthProfile;
+
+  const existing = await c.env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(username).first();
+  if (existing) {
+    return c.json({ error: 'USERNAME_TAKEN', message: '此用戶名已被使用，請更換其他名稱' }, 409);
+  }
+
+  const userId = `usr_${randomHex(12)}`;
+  const oauthId = `oa_${randomHex(12)}`;
+  const now = Date.now();
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'INSERT INTO users (id, username, email_normalized, avatar_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).bind(userId, username, null, profile.avatarUrl || null, now, now),
+    c.env.DB.prepare(
+      'INSERT INTO oauth_accounts (id, user_id, provider, provider_account_id, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).bind(oauthId, userId, profile.provider, profile.providerAccountId, now)
+  ]);
+
+  await c.env.KV.delete(`oauth:pending:${body.token}`);
+  const sessionToken = await issueSession(c.env, userId, username);
+  c.header('Set-Cookie', sessionCookieHeader(sessionToken));
+  return c.json({ ok: true, user: { id: userId, username, avatar_url: profile.avatarUrl || null } });
 });
 
 // Step 1: Reverse Email Registration — Start
@@ -152,8 +288,10 @@ app.post('/api/auth/register/start', async (c) => {
     return c.json({ error: 'RESERVED_USERNAME', message: '此用戶名為系統保留字，請更換其他名稱' }, 400);
   }
 
-  // Optional Turnstile verification when secret is configured
-  if (c.env.TURNSTILE_SECRET_KEY && body.turnstileToken) {
+  if (c.env.TURNSTILE_SECRET_KEY) {
+    if (!body.turnstileToken) {
+      return c.json({ error: 'TURNSTILE_REQUIRED', message: '請先完成人機驗證' }, 400);
+    }
     const form = new URLSearchParams({
       secret: c.env.TURNSTILE_SECRET_KEY,
       response: body.turnstileToken
@@ -179,7 +317,7 @@ app.post('/api/auth/register/start', async (c) => {
   }
 
   const token = randomHex(24);
-  const ttl = 900; // 15 minutes
+  const ttl = 900;
   await c.env.KV.put(
     `reg:session:${token}`,
     JSON.stringify({ username, status: 'WAITING_EMAIL', createdAt: Date.now() }),
@@ -195,21 +333,14 @@ app.post('/api/auth/register/start', async (c) => {
   });
 });
 
-// Step 3: Poll registration status (called every 1000ms by frontend)
+// Step 3: Poll registration status
 app.get('/api/auth/register/status', async (c) => {
   const token = c.req.query('token');
   if (!token) return c.json({ error: 'MISSING_TOKEN' }, 400);
   const raw = await c.env.KV.get(`reg:session:${token}`);
   if (!raw) return c.json({ status: 'EXPIRED', reason: 'SESSION_EXPIRED' });
-  const data = JSON.parse(raw) as {
-    username: string;
-    status: string;
-    reason?: string;
-    email?: string;
-  };
-  const maskedEmail = data.email
-    ? data.email.replace(/(^[^@]{2})[^@]*(@.*$)/, '$1***$2')
-    : undefined;
+  const data = JSON.parse(raw) as { username: string; status: string; reason?: string; email?: string };
+  const maskedEmail = data.email ? data.email.replace(/(^[^@]{2})[^@]*(@.*$)/, '$1***$2') : undefined;
   return c.json({
     username: data.username,
     status: data.status,
@@ -248,15 +379,8 @@ app.post('/api/auth/register/complete', async (c) => {
   await c.env.KV.delete(`reg:session:${body.token}`);
   await c.env.KV.delete(`reg:lock:${sess.username}`);
 
-  const sessionToken = randomHex(32);
-  await c.env.KV.put(`session:${sessionToken}`, JSON.stringify({ userId, username: sess.username }), {
-    expirationTtl: 60 * 60 * 24 * 30
-  });
-
-  c.header(
-    'Set-Cookie',
-    `wusper_session=${sessionToken}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
-  );
+  const sessionToken = await issueSession(c.env, userId, sess.username);
+  c.header('Set-Cookie', sessionCookieHeader(sessionToken));
   return c.json({ ok: true, user: { id: userId, username: sess.username } });
 });
 
@@ -278,14 +402,8 @@ app.post('/api/auth/login', async (c) => {
     return c.json({ error: 'INVALID_CREDENTIALS', message: '帳號或密碼錯誤' }, 401);
   }
 
-  const sessionToken = randomHex(32);
-  await c.env.KV.put(`session:${sessionToken}`, JSON.stringify({ userId: row.id, username: row.username }), {
-    expirationTtl: 60 * 60 * 24 * 30
-  });
-  c.header(
-    'Set-Cookie',
-    `wusper_session=${sessionToken}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
-  );
+  const sessionToken = await issueSession(c.env, row.id, row.username);
+  c.header('Set-Cookie', sessionCookieHeader(sessionToken));
   return c.json({ ok: true, user: { id: row.id, username: row.username, avatar_url: row.avatar_url } });
 });
 
@@ -322,9 +440,7 @@ app.get('/api/plaza', async (c) => {
 app.get('/api/projects', async (c) => {
   const user = await getSessionUser(c.req.raw, c.env);
   if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
-  const res = await c.env.DB.prepare(
-    'SELECT * FROM projects WHERE owner_id = ? ORDER BY updated_at DESC'
-  )
+  const res = await c.env.DB.prepare('SELECT * FROM projects WHERE owner_id = ? ORDER BY updated_at DESC')
     .bind(user.id)
     .all();
   return c.json({ projects: res.results || [] });

@@ -41,6 +41,7 @@ export function App() {
         <Route path="/" element={<HomePage user={user} />} />
         <Route path="/auth/login" element={<AuthPage onAuthSuccess={setUser} />} />
         <Route path="/auth/register" element={<AuthPage onAuthSuccess={setUser} />} />
+        <Route path="/auth/oauth-setup" element={<AuthPage onAuthSuccess={setUser} />} />
         <Route path="/workbench" element={<WorkbenchPage user={user} />} />
         <Route path="/:username/:project/:branch/edit" element={<EditorPage />} />
         <Route path="/:project/:branch/edit" element={<EditorPage />} />

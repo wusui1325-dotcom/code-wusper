@@ -44,6 +44,11 @@ export const api = {
       body: JSON.stringify({ identifier, password })
     }),
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  oauthComplete: (token: string, username: string) =>
+    request<{ ok: boolean; user: UserProfile }>('/api/auth/oauth/complete', {
+      method: 'POST',
+      body: JSON.stringify({ token, username })
+    }),
   registerStart: (username: string, turnstileToken?: string) =>
     request<{ token: string; username: string; verifyEmail: string; expiresIn: number }>('/api/auth/register/start', {
       method: 'POST',

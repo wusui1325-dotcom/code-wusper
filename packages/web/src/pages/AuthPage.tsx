@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -11,9 +11,21 @@ import {
   Mail,
   RefreshCw,
   ShieldAlert,
+  UserCheck,
   UserPlus
 } from 'lucide-react';
 import { UserProfile, api } from '../lib/api';
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (container: HTMLElement, options: Record<string, unknown>) => string;
+      reset: (widgetId?: string) => void;
+    };
+  }
+}
+
+const TURNSTILE_SITEKEY = '0x4AAAAAAGmR6oX-vkNI7Joq';
 
 interface AuthPageProps {
   onAuthSuccess: (user: UserProfile) => void;
@@ -29,6 +41,9 @@ const REASON_MESSAGES: Record<string, string> = {
 export function AuthPage({ onAuthSuccess }: AuthPageProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const isOAuthSetup = location.pathname.includes('oauth-setup');
   const isRegisterRoute = location.pathname.includes('register');
 
   const [mode, setMode] = useState<'login' | 'register'>(isRegisterRoute ? 'register' : 'login');
@@ -36,12 +51,19 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
   // Login state
   const [identifier, setIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(searchParams.get('error') || '');
   const [loading, setLoading] = useState(false);
+
+  // First-time OAuth username setup state
+  const oauthToken = searchParams.get('token') || '';
+  const oauthProvider = searchParams.get('provider') || '';
+  const [oauthUsername, setOauthUsername] = useState(searchParams.get('suggested') || '');
 
   // 4-step Reverse Email Verification state
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [username, setUsername] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileRef = useRef<HTMLDivElement | null>(null);
   const [regToken, setRegToken] = useState('');
   const [verifyEmail, setVerifyEmail] = useState('register-verify@code.wusper.com');
   const [maskedEmail, setMaskedEmail] = useState('');
@@ -50,12 +72,50 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const pollRef = useRef<number | null>(null);
 
   useEffect(() => {
-    setMode(isRegisterRoute ? 'register' : 'login');
-  }, [isRegisterRoute]);
+    if (!isOAuthSetup) setMode(isRegisterRoute ? 'register' : 'login');
+  }, [isRegisterRoute, isOAuthSetup]);
 
+  // Load and render Cloudflare Turnstile widget on Step 1 of registration
+  useEffect(() => {
+    if (mode !== 'register' || step !== 1 || isOAuthSetup) return;
+    let cancelled = false;
+
+    const renderWidget = () => {
+      if (cancelled || !turnstileRef.current || !window.turnstile) return;
+      turnstileRef.current.innerHTML = '';
+      window.turnstile.render(turnstileRef.current, {
+        sitekey: TURNSTILE_SITEKEY,
+        theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
+        callback: (token: string) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken('')
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      const existing = document.querySelector('script[data-turnstile]');
+      if (!existing) {
+        const script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.dataset.turnstile = '1';
+        script.onload = renderWidget;
+        document.head.appendChild(script);
+      } else {
+        existing.addEventListener('load', renderWidget, { once: true });
+      }
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, step, isOAuthSetup]);
+
+  // 1-second polling on Step 3
   useEffect(() => {
     if (step !== 3 || !regToken) return;
     setCountdown(180);
@@ -80,12 +140,9 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
           window.clearInterval(tick);
           setFailReason(REASON_MESSAGES[res.reason || ''] || '郵件驗證失敗，請返回重試。');
         }
-      } catch {
-        // continue polling
-      }
+      } catch {}
     }, 1000);
 
-    pollRef.current = tick;
     return () => window.clearInterval(tick);
   }, [step, regToken]);
 
@@ -110,12 +167,31 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
     }
   };
 
-  const handleStartRegister = async (e: React.FormEvent) => {
+  const handleOAuthComplete = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const res = await api.registerStart(username);
+      const res = await api.oauthComplete(oauthToken, oauthUsername);
+      onAuthSuccess(res.user);
+      navigate('/workbench');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '完成設定失敗');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleStartRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!turnstileToken) {
+      setError('請先完成下方 Cloudflare Turnstile 人機驗證');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await api.registerStart(username, turnstileToken);
       setRegToken(res.token);
       setUsername(res.username);
       setVerifyEmail(res.verifyEmail);
@@ -154,10 +230,46 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
     'Verify my code.wusper.com account'
   )}`;
 
+  if (isOAuthSetup) {
+    return (
+      <main style={{ maxWidth: 460, margin: '48px auto', padding: '0 20px 60px' }}>
+        <div className="card" style={{ padding: 28 }}>
+          <div className="pill" style={{ marginBottom: 12 }}>
+            <UserCheck size={14} strokeWidth={1.75} />
+            首次 {oauthProvider.toUpperCase()} 登入
+          </div>
+          <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>設定你的平台用戶名</h2>
+          <p style={{ margin: '0 0 18px', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+            3–24 字元，僅允許小寫英文字母、數字、底線與連字號，將用於你的公開作品網址 <code>/@用戶名</code>。
+          </p>
+
+          {error && (
+            <div style={{ padding: '10px 14px', borderRadius: 12, border: '1px solid var(--danger)', color: 'var(--danger)', fontSize: 13, marginBottom: 14 }}>
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleOAuthComplete} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <input
+              className="input"
+              value={oauthUsername}
+              onChange={(e) => setOauthUsername(e.target.value.toLowerCase())}
+              placeholder="your_username"
+              required
+            />
+            <button type="submit" className="btn btn-primary" disabled={loading}>
+              <CheckCircle2 size={15} strokeWidth={1.75} />
+              {loading ? '建立帳號中...' : '完成並進入工作台'}
+            </button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main style={{ maxWidth: 460, margin: '48px auto', padding: '0 20px 60px' }}>
       <div className="card" style={{ padding: 28 }}>
-        {/* Mode Switcher */}
         <div
           style={{
             display: 'grid',
@@ -245,24 +357,23 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
               {loading ? '登入中...' : '登入工作台'}
             </button>
 
-            <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-secondary)', margin: '8px 0 4px' }}>
-              第三方 OAuth 登入（Phase 1 憑證串接預留）
+            <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-secondary)', margin: '10px 0 4px' }}>
+              或使用第三方帳號一鍵登入（OAuth 2.0 + PKCE）
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-              <button type="button" className="btn btn-sm" disabled title="即將啟用 X OAuth">
+              <a href="/api/auth/x" className="btn btn-sm">
                 X
-              </button>
-              <button type="button" className="btn btn-sm" disabled title="即將啟用 Google OAuth">
+              </a>
+              <a href="/api/auth/google" className="btn btn-sm">
                 Google
-              </button>
-              <button type="button" className="btn btn-sm" disabled title="即將啟用 Microsoft OAuth">
+              </a>
+              <a href="/api/auth/microsoft" className="btn btn-sm">
                 Microsoft
-              </button>
+              </a>
             </div>
           </form>
         ) : (
           <div>
-            {/* Step indicator */}
             <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
               {[1, 2, 3, 4].map((n) => (
                 <div
@@ -290,6 +401,7 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
                   onChange={(e) => setUsername(e.target.value.toLowerCase())}
                   required
                 />
+                <div ref={turnstileRef} style={{ minHeight: 65 }} />
                 <button type="submit" className="btn btn-primary" disabled={loading}>
                   <Mail size={16} strokeWidth={1.75} />
                   {loading ? '檢查中...' : '下一步：反向郵件驗證'}
@@ -420,7 +532,7 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
 
       <div style={{ textAlign: 'center', marginTop: 16, fontSize: 12, color: 'var(--text-secondary)', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
         <Lock size={13} strokeWidth={1.75} />
-        PBKDF2-SHA256 加密與 HttpOnly Cookie 會話保護
+        OAuth 2.0 PKCE · Turnstile · PBKDF2-SHA256 保護
       </div>
     </main>
   );
