@@ -121,6 +121,11 @@ const SANDBOX_HTML = `<!doctype html>
         const msg = event.data;
         if (!msg || typeof msg !== 'object') return;
 
+        if (msg.type === 'PING') {
+          post('ready', { version: '0.2.1' });
+          return;
+        }
+
         if (msg.type === 'STOP') {
           clearRuntime();
           post('status', { state: 'stopped' });

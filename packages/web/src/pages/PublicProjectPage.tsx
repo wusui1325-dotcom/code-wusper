@@ -102,7 +102,8 @@ export function PublicProjectPage() {
             ref={iframeRef}
             title="Public Preview"
             src={SANDBOX_URL}
-            sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock"
+            onLoad={() => iframeRef.current?.contentWindow?.postMessage({ type: 'PING' }, SANDBOX_URL)}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock"
             style={{ width: '100%', height: '100%', border: 'none' }}
           />
         </div>

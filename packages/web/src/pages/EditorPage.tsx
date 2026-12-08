@@ -166,6 +166,7 @@ export function EditorPage({ user }: EditorPageProps) {
     return map;
   }, [extensions]);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const pendingRunCodeRef = useRef<string | null>(null);
   const saveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -218,6 +219,11 @@ export function EditorPage({ user }: EditorPageProps) {
 
       if (msg.type === 'ready') {
         setSandboxReady(true);
+        if (pendingRunCodeRef.current !== null) {
+          const queued = pendingRunCodeRef.current;
+          pendingRunCodeRef.current = null;
+          iframeRef.current?.contentWindow?.postMessage({ type: 'RUN', code: queued }, SANDBOX_URL);
+        }
       } else if (msg.type === 'console') {
         const text = (msg.payload?.args || []).join(' ');
         setLogs((prev) => [
@@ -450,6 +456,11 @@ export function EditorPage({ user }: EditorPageProps) {
     setLogs([]);
     setErrorBlockId(null);
     setRunning(true);
+    if (!sandboxReady) {
+      pendingRunCodeRef.current = compiledJs;
+      iframeRef.current?.contentWindow?.postMessage({ type: 'PING' }, SANDBOX_URL);
+      return;
+    }
     iframeRef.current?.contentWindow?.postMessage({ type: 'RUN', code: compiledJs }, SANDBOX_URL);
   };
 
@@ -901,7 +912,8 @@ export function EditorPage({ user }: EditorPageProps) {
               ref={iframeRef}
               title="Live Preview"
               src={SANDBOX_URL}
-              sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock"
+              onLoad={() => iframeRef.current?.contentWindow?.postMessage({ type: 'PING' }, SANDBOX_URL)}
+              sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock"
               style={{
                 width: viewportMode === 'mobile' ? 320 : viewportMode === 'tablet' ? 540 : '100%',
                 maxWidth: '100%',
