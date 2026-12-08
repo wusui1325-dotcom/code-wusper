@@ -65,7 +65,7 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
   const [turnstileToken, setTurnstileToken] = useState('');
   const turnstileRef = useRef<HTMLDivElement | null>(null);
   const [regToken, setRegToken] = useState('');
-  const [verifyEmail, setVerifyEmail] = useState('register-verify@code.wusper.com');
+  const [verifyEmail, setVerifyEmail] = useState('code-verify@wusper.com');
   const [maskedEmail, setMaskedEmail] = useState('');
   const [countdown, setCountdown] = useState(180);
   const [failReason, setFailReason] = useState('');
@@ -186,7 +186,7 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
     e.preventDefault();
     setError('');
     if (!turnstileToken) {
-      setError('請先完成下方 Cloudflare Turnstile 人機驗證');
+      setError('請先完成人機驗證');
       return;
     }
     setLoading(true);
@@ -358,7 +358,7 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
             </button>
 
             <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-secondary)', margin: '10px 0 4px' }}>
-              或使用第三方帳號一鍵登入（OAuth 2.0 + PKCE）
+              或使用以下帳號快速登入
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
               <a href="/api/auth/x" className="btn btn-sm">
@@ -532,7 +532,7 @@ export function AuthPage({ onAuthSuccess }: AuthPageProps) {
 
       <div style={{ textAlign: 'center', marginTop: 16, fontSize: 12, color: 'var(--text-secondary)', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
         <Lock size={13} strokeWidth={1.75} />
-        OAuth 2.0 PKCE · Turnstile · PBKDF2-SHA256 保護
+        帳號與資料已受加密保護
       </div>
     </main>
   );

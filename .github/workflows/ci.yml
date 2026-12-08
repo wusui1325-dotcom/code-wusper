@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - name: Typecheck & Build Web SPA
+        run: npm run build:web
+      - name: Bundle Cloudflare Workers
+        run: |
+          npx esbuild packages/api/src/index.ts --bundle --format=esm --target=es2022 --outfile=dist-workers/api.mjs
+          npx esbuild packages/sandbox/src/index.ts --bundle --format=esm --target=es2022 --outfile=dist-workers/sandbox.mjs
+          npx esbuild packages/proxy/src/index.ts --bundle --format=esm --target=es2022 --outfile=dist-workers/proxy.mjs

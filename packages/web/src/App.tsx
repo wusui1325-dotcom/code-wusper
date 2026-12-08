@@ -43,8 +43,8 @@ export function App() {
         <Route path="/auth/register" element={<AuthPage onAuthSuccess={setUser} />} />
         <Route path="/auth/oauth-setup" element={<AuthPage onAuthSuccess={setUser} />} />
         <Route path="/workbench" element={<WorkbenchPage user={user} />} />
-        <Route path="/:username/:project/:branch/edit" element={<EditorPage />} />
-        <Route path="/:project/:branch/edit" element={<EditorPage />} />
+        <Route path="/:username/:project/:branch/edit" element={<EditorPage user={user} />} />
+        <Route path="/:project/:branch/edit" element={<EditorPage user={user} />} />
         <Route path="/:username/:project" element={<PublicProjectPage />} />
       </Routes>
     </BrowserRouter>

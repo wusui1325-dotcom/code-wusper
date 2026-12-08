@@ -29,7 +29,7 @@ export function GuestModal({ open, onClose, onContinueGuest, onGoLogin }: GuestM
             >
               <AlertTriangle size={18} strokeWidth={1.75} />
             </span>
-            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>訪客模式提醒</h3>
+            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>尚未登入</h3>
           </div>
           <button type="button" className="btn btn-icon btn-ghost" onClick={onClose} aria-label="關閉">
             <X size={17} strokeWidth={1.75} />
@@ -37,7 +37,7 @@ export function GuestModal({ open, onClose, onContinueGuest, onGoLogin }: GuestM
         </div>
 
         <p style={{ margin: '0 0 22px', fontSize: 14, lineHeight: 1.65, color: 'var(--text-secondary)' }}>
-          當前未登入，你可繼續開始，但數據容易丟失。訪客專案會暫存於本機瀏覽器 IndexedDB，隨時可登入同步至雲端。
+          當前未登入，你可繼續開始，但數據容易丟失。
         </p>
 
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>

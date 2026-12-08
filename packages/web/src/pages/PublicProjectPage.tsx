@@ -55,7 +55,7 @@ export function PublicProjectPage() {
 
         <div style={{ marginTop: 14, fontSize: 12, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
           <Play size={13} strokeWidth={1.75} />
-          於獨立網域 sandbox.wusper.com 安全隔離運行
+          安全隔離預覽環境
         </div>
       </div>
     </main>

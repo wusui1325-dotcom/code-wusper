@@ -22,6 +22,8 @@ export interface Env extends OAuthEnv {
   TURNSTILE_SECRET_KEY?: string;
 }
 
+const VERIFY_EMAIL_ADDRESS = 'code-verify@wusper.com';
+
 const RESERVED_USERNAMES = new Set([
   'workbench',
   'auth',
@@ -41,6 +43,7 @@ const RESERVED_USERNAMES = new Set([
 
 const USERNAME_RE = /^[a-z0-9_-]{3,24}$/;
 const SLUG_RE = /^[a-z0-9-]{2,48}$/;
+const BRANCH_RE = /^[a-z0-9_-]{1,32}$/;
 
 function randomHex(bytes = 24): string {
   const arr = new Uint8Array(bytes);
@@ -105,11 +108,29 @@ async function getSessionUser(req: Request, env: Env) {
   const sess = JSON.parse(raw) as { userId: string; username: string };
   const user = await env.DB.prepare('SELECT id, username, avatar_url, created_at FROM users WHERE id = ?')
     .bind(sess.userId)
-    .first();
+    .first<{ id: string; username: string; avatar_url: string | null; created_at: number }>();
   return user || null;
 }
 
+async function checkRateLimit(env: Env, key: string, limit: number): Promise<boolean> {
+  const bucket = Math.floor(Date.now() / 60000);
+  const fullKey = `rl:${key}:${bucket}`;
+  const current = Number((await env.KV.get(fullKey)) || '0');
+  if (current >= limit) return false;
+  await env.KV.put(fullKey, String(current + 1), { expirationTtl: 120 });
+  return true;
+}
+
 const app = new Hono<{ Bindings: Env }>();
+
+// Global security headers middleware
+app.use('/api/*', async (c, next) => {
+  await next();
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('X-Frame-Options', 'DENY');
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+});
 
 app.use(
   '/api/*',
@@ -129,6 +150,22 @@ app.use(
     credentials: true
   })
 );
+
+// Rate-limit sensitive auth write endpoints (20 req/min per IP)
+app.use('/api/auth/login', async (c, next) => {
+  const ip = c.req.header('CF-Connecting-IP') || 'unknown';
+  if (!(await checkRateLimit(c.env, `auth_login:${ip}`, 20))) {
+    return c.json({ error: 'RATE_LIMITED', message: '請求過於頻繁，請稍後再試' }, 429);
+  }
+  await next();
+});
+app.use('/api/auth/register/start', async (c, next) => {
+  const ip = c.req.header('CF-Connecting-IP') || 'unknown';
+  if (!(await checkRateLimit(c.env, `auth_reg:${ip}`, 15))) {
+    return c.json({ error: 'RATE_LIMITED', message: '請求過於頻繁，請稍後再試' }, 429);
+  }
+  await next();
+});
 
 // Health check verifying D1, KV, R2, OAuth, and Turnstile readiness
 app.get('/api/health', async (c) => {
@@ -156,7 +193,8 @@ app.get('/api/health', async (c) => {
   return c.json({
     ok: checks.d1 && checks.kv && checks.r2,
     service: 'code.wusper.com-api',
-    version: '0.2.0',
+    version: '0.3.0',
+    verifyEmail: VERIFY_EMAIL_ADDRESS,
     checks,
     ts: Date.now()
   });
@@ -216,7 +254,6 @@ app.get('/api/auth/:provider/callback', async (c) => {
     return c.redirect(`https://code.wusper.com/auth/login?error=${encodeURIComponent(msg)}`);
   }
 
-  // Check if this OAuth account is already bound
   const linked = await c.env.DB.prepare(
     `SELECT u.id, u.username FROM oauth_accounts oa JOIN users u ON oa.user_id = u.id
      WHERE oa.provider = ? AND oa.provider_account_id = ?`
@@ -230,7 +267,6 @@ app.get('/api/auth/:provider/callback', async (c) => {
     return c.redirect('https://code.wusper.com/workbench');
   }
 
-  // First-time OAuth user -> store pending profile in KV and prompt for unique username
   const pendingToken = randomHex(24);
   await c.env.KV.put(`oauth:pending:${pendingToken}`, JSON.stringify(profile), { expirationTtl: 900 });
   return c.redirect(
@@ -328,7 +364,7 @@ app.post('/api/auth/register/start', async (c) => {
   return c.json({
     token,
     username,
-    verifyEmail: 'register-verify@code.wusper.com',
+    verifyEmail: VERIFY_EMAIL_ADDRESS,
     expiresIn: ttl
   });
 });
@@ -436,20 +472,72 @@ app.get('/api/plaza', async (c) => {
   return c.json({ projects: res.results || [] });
 });
 
+// Public project detail + view counter
+app.get('/api/public/:username/:slug', async (c) => {
+  const username = c.req.param('username').replace(/^@/, '').toLowerCase();
+  const slug = c.req.param('slug').toLowerCase();
+  const prj = await c.env.DB.prepare(
+    `SELECT p.*, u.username as author_username, u.avatar_url as author_avatar
+     FROM projects p JOIN users u ON p.owner_id = u.id
+     WHERE u.username = ? AND p.slug = ? AND p.is_public = 1`
+  )
+    .bind(username, slug)
+    .first<Record<string, unknown>>();
+  if (!prj) return c.json({ error: 'NOT_FOUND' }, 404);
+
+  await c.env.DB.prepare('UPDATE projects SET views_count = views_count + 1 WHERE id = ?').bind(prj.id).run();
+
+  const branch = await c.env.DB.prepare(
+    'SELECT b.name, c.r2_snapshot_key FROM branches b LEFT JOIN commits c ON b.head_commit_id = c.id WHERE b.project_id = ? AND b.name = ?'
+  )
+    .bind(prj.id, prj.default_branch)
+    .first<{ name: string; r2_snapshot_key: string | null }>();
+
+  let ast = null;
+  if (branch?.r2_snapshot_key) {
+    const obj = await c.env.R2.get(branch.r2_snapshot_key);
+    if (obj) ast = await obj.json();
+  }
+  return c.json({ project: prj, ast });
+});
+
+app.post('/api/public/:username/:slug/run', async (c) => {
+  const username = c.req.param('username').replace(/^@/, '').toLowerCase();
+  const slug = c.req.param('slug').toLowerCase();
+  await c.env.DB.prepare(
+    `UPDATE projects SET runs_count = runs_count + 1
+     WHERE slug = ? AND is_public = 1 AND owner_id = (SELECT id FROM users WHERE username = ?)`
+  )
+    .bind(slug, username)
+    .run();
+  return c.json({ ok: true });
+});
+
 // Authenticated Workbench Projects CRUD
 app.get('/api/projects', async (c) => {
   const user = await getSessionUser(c.req.raw, c.env);
   if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
   const res = await c.env.DB.prepare('SELECT * FROM projects WHERE owner_id = ? ORDER BY updated_at DESC')
     .bind(user.id)
-    .all();
-  return c.json({ projects: res.results || [] });
+    .all<Record<string, unknown>>();
+  const projects = res.results || [];
+  const enriched = await Promise.all(
+    projects.map(async (p) => {
+      const br = await c.env.DB.prepare('SELECT name FROM branches WHERE project_id = ? ORDER BY name ASC')
+        .bind(p.id)
+        .all<{ name: string }>();
+      return { ...p, branch_names: (br.results || []).map((b) => b.name) };
+    })
+  );
+  return c.json({ projects: enriched });
 });
 
 app.post('/api/projects', async (c) => {
   const user = await getSessionUser(c.req.raw, c.env);
   if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
-  const body = await c.req.json<{ name?: string; description?: string; isPublic?: boolean }>().catch(() => ({}));
+  const body = await c.req
+    .json<{ name?: string; description?: string; isPublic?: boolean; initialAst?: unknown }>()
+    .catch(() => ({}));
   const name = (body.name || '').trim();
   const slug = name
     .toLowerCase()
@@ -465,18 +553,19 @@ app.post('/api/projects', async (c) => {
   const now = Date.now();
   const r2Key = `projects/${projectId}/snapshots/${commitId}.json`;
 
-  const initialAst = {
+  const initialAst = body.initialAst || {
     schemaVersion: '1.0.0',
     modules: [
       {
         id: 'mod_main',
         name: 'main',
         nodes: {
-          blk_start: { type: 'event.on_start', pos: { x: 80, y: 60 }, next: 'blk_print' },
-          blk_print: {
+          blk_1: { id: 'blk_1', type: 'event.on_start', pos: { x: 72, y: 56 }, next: 'blk_2' },
+          blk_2: {
+            id: 'blk_2',
             type: 'ui.print',
-            pos: { x: 80, y: 136 },
-            inputs: { text: { kind: 'literal', value: `Hello from ${name}!` } },
+            pos: { x: 72, y: 128 },
+            inputs: { text: { kind: 'literal', value: `歡迎使用 ${name}（雲端同步已啟用）` } },
             next: null
           }
         }
@@ -488,25 +577,182 @@ app.post('/api/projects', async (c) => {
     httpMetadata: { contentType: 'application/json' }
   });
 
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      'INSERT INTO projects (id, owner_id, name, slug, description, is_public, default_branch, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).bind(projectId, user.id, name, slug, body.description || '', body.isPublic ? 1 : 0, 'main', now, now),
-    c.env.DB.prepare(
-      'INSERT INTO commits (id, project_id, branch_name, r2_snapshot_key, message, block_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).bind(commitId, projectId, 'main', r2Key, 'Initial commit', 2, now),
-    c.env.DB.prepare(
-      'INSERT INTO branches (id, project_id, name, head_commit_id, updated_at) VALUES (?, ?, ?, ?, ?)'
-    ).bind(branchId, projectId, 'main', commitId, now)
-  ]);
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        'INSERT INTO projects (id, owner_id, name, slug, description, is_public, default_branch, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(projectId, user.id, name, slug, body.description || '', body.isPublic ? 1 : 0, 'main', now, now),
+      c.env.DB.prepare(
+        'INSERT INTO commits (id, project_id, branch_name, r2_snapshot_key, message, block_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).bind(commitId, projectId, 'main', r2Key, 'Initial commit', 2, now),
+      c.env.DB.prepare(
+        'INSERT INTO branches (id, project_id, name, head_commit_id, updated_at) VALUES (?, ?, ?, ?, ?)'
+      ).bind(branchId, projectId, 'main', commitId, now)
+    ]);
+  } catch {
+    return c.json({ error: 'SLUG_EXISTS', message: '你已有相同名稱的專案' }, 409);
+  }
 
   return c.json({ ok: true, id: projectId, slug, defaultBranch: 'main' }, 201);
+});
+
+// Project detail, update, delete
+app.get('/api/projects/:slug', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const slug = c.req.param('slug').toLowerCase();
+  const project = await c.env.DB.prepare('SELECT * FROM projects WHERE owner_id = ? AND slug = ?')
+    .bind(user.id, slug)
+    .first<Record<string, unknown>>();
+  if (!project) return c.json({ error: 'NOT_FOUND' }, 404);
+  const branches = await c.env.DB.prepare('SELECT * FROM branches WHERE project_id = ? ORDER BY name ASC')
+    .bind(project.id)
+    .all();
+  return c.json({ project, branches: branches.results || [] });
+});
+
+app.patch('/api/projects/:slug', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const slug = c.req.param('slug').toLowerCase();
+  const project = await c.env.DB.prepare('SELECT * FROM projects WHERE owner_id = ? AND slug = ?')
+    .bind(user.id, slug)
+    .first<{ id: string; name: string; description: string; is_public: number; default_branch: string }>();
+  if (!project) return c.json({ error: 'NOT_FOUND' }, 404);
+
+  const body = await c.req
+    .json<{ name?: string; description?: string; isPublic?: boolean; defaultBranch?: string }>()
+    .catch(() => ({}));
+  const nextName = body.name?.trim() || project.name;
+  const nextDesc = body.description !== undefined ? body.description : project.description;
+  const nextPub = body.isPublic !== undefined ? (body.isPublic ? 1 : 0) : project.is_public;
+  const nextDef = body.defaultBranch || project.default_branch;
+
+  await c.env.DB.prepare(
+    'UPDATE projects SET name = ?, description = ?, is_public = ?, default_branch = ?, updated_at = ? WHERE id = ?'
+  )
+    .bind(nextName, nextDesc, nextPub, nextDef, Date.now(), project.id)
+    .run();
+  return c.json({ ok: true });
+});
+
+app.delete('/api/projects/:slug', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const slug = c.req.param('slug').toLowerCase();
+  const project = await c.env.DB.prepare('SELECT id FROM projects WHERE owner_id = ? AND slug = ?')
+    .bind(user.id, slug)
+    .first<{ id: string }>();
+  if (!project) return c.json({ error: 'NOT_FOUND' }, 404);
+
+  // Purge R2 objects under projects/<id>/
+  const listed = await c.env.R2.list({ prefix: `projects/${project.id}/` });
+  if (listed.objects.length > 0) {
+    await c.env.R2.delete(listed.objects.map((o) => o.key));
+  }
+  await c.env.DB.prepare('DELETE FROM projects WHERE id = ?').bind(project.id).run();
+  return c.json({ ok: true });
+});
+
+// Branch creation
+app.post('/api/projects/:slug/branches', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const slug = c.req.param('slug').toLowerCase();
+  const project = await c.env.DB.prepare('SELECT id, default_branch FROM projects WHERE owner_id = ? AND slug = ?')
+    .bind(user.id, slug)
+    .first<{ id: string; default_branch: string }>();
+  if (!project) return c.json({ error: 'NOT_FOUND' }, 404);
+
+  const body = await c.req.json<{ name?: string; fromBranch?: string }>().catch(() => ({}));
+  const name = (body.name || '').trim().toLowerCase();
+  if (!BRANCH_RE.test(name)) return c.json({ error: 'INVALID_BRANCH_NAME' }, 400);
+
+  const source = await c.env.DB.prepare('SELECT head_commit_id FROM branches WHERE project_id = ? AND name = ?')
+    .bind(project.id, body.fromBranch || project.default_branch)
+    .first<{ head_commit_id: string | null }>();
+
+  const branchId = `br_${randomHex(10)}`;
+  try {
+    await c.env.DB.prepare(
+      'INSERT INTO branches (id, project_id, name, head_commit_id, updated_at) VALUES (?, ?, ?, ?, ?)'
+    )
+      .bind(branchId, project.id, name, source?.head_commit_id || null, Date.now())
+      .run();
+  } catch {
+    return c.json({ error: 'BRANCH_EXISTS', message: '分支名稱已存在' }, 409);
+  }
+  return c.json({ ok: true, name }, 201);
+});
+
+// Read & Write AST Snapshot to R2 for a branch
+app.get('/api/projects/:slug/branches/:branch/snapshot', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const slug = c.req.param('slug').toLowerCase();
+  const branchName = c.req.param('branch').toLowerCase();
+
+  const row = await c.env.DB.prepare(
+    `SELECT p.id as project_id, p.name as project_name, c.r2_snapshot_key
+     FROM projects p
+     JOIN branches b ON b.project_id = p.id
+     LEFT JOIN commits c ON b.head_commit_id = c.id
+     WHERE p.owner_id = ? AND p.slug = ? AND b.name = ?`
+  )
+    .bind(user.id, slug, branchName)
+    .first<{ project_id: string; project_name: string; r2_snapshot_key: string | null }>();
+
+  if (!row) return c.json({ error: 'NOT_FOUND' }, 404);
+  if (!row.r2_snapshot_key) return c.json({ projectName: row.project_name, ast: null });
+
+  const obj = await c.env.R2.get(row.r2_snapshot_key);
+  const ast = obj ? await obj.json() : null;
+  return c.json({ projectName: row.project_name, ast });
+});
+
+app.put('/api/projects/:slug/branches/:branch/snapshot', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const slug = c.req.param('slug').toLowerCase();
+  const branchName = c.req.param('branch').toLowerCase();
+
+  const branch = await c.env.DB.prepare(
+    `SELECT b.id as branch_id, b.head_commit_id, p.id as project_id
+     FROM projects p JOIN branches b ON b.project_id = p.id
+     WHERE p.owner_id = ? AND p.slug = ? AND b.name = ?`
+  )
+    .bind(user.id, slug, branchName)
+    .first<{ branch_id: string; head_commit_id: string | null; project_id: string }>();
+
+  if (!branch) return c.json({ error: 'NOT_FOUND' }, 404);
+
+  const body = await c.req.json<{ ast?: { modules?: Array<{ nodes?: Record<string, unknown> }> }; message?: string }>().catch(() => ({}));
+  if (!body.ast) return c.json({ error: 'MISSING_AST' }, 400);
+
+  const commitId = `cmt_${randomHex(10)}`;
+  const now = Date.now();
+  const r2Key = `projects/${branch.project_id}/snapshots/${commitId}.json`;
+  const blockCount = Object.keys(body.ast.modules?.[0]?.nodes || {}).length;
+
+  await c.env.R2.put(r2Key, JSON.stringify(body.ast), {
+    httpMetadata: { contentType: 'application/json' }
+  });
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'INSERT INTO commits (id, project_id, branch_name, parent_commit_id, r2_snapshot_key, message, block_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(commitId, branch.project_id, branchName, branch.head_commit_id, r2Key, body.message || 'Auto-save', blockCount, now),
+    c.env.DB.prepare('UPDATE branches SET head_commit_id = ?, updated_at = ? WHERE id = ?').bind(commitId, now, branch.branch_id),
+    c.env.DB.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').bind(now, branch.project_id)
+  ]);
+
+  return c.json({ ok: true, commitId, blockCount });
 });
 
 export default {
   fetch: app.fetch,
 
-  // Cloudflare Email Worker handler for register-verify@code.wusper.com
+  // Cloudflare Email Worker handler for code-verify@wusper.com
   async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
     const rawFrom = message.from || '';
     const subject = message.headers.get('subject') || '';

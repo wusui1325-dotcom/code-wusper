@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  Cloud,
   CloudOff,
+  CloudUpload,
   Download,
   FolderPlus,
   GitBranch,
@@ -16,7 +18,7 @@ import {
   Upload,
   X
 } from 'lucide-react';
-import { UserProfile } from '../lib/api';
+import { UserProfile, api } from '../lib/api';
 import {
   LocalProject,
   createGuestProject,
@@ -29,37 +31,118 @@ interface WorkbenchPageProps {
   user: UserProfile | null;
 }
 
+interface UnifiedProject {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  isPublic: boolean;
+  defaultBranch: string;
+  branchNames: string[];
+  viewsCount: number;
+  runsCount: number;
+  forksCount: number;
+  source: 'cloud' | 'guest';
+  rawGuest?: LocalProject;
+}
+
 export function WorkbenchPage({ user }: WorkbenchPageProps) {
   const navigate = useNavigate();
-  const [projects, setProjects] = useState<LocalProject[]>([]);
+  const [projects, setProjects] = useState<UnifiedProject[]>([]);
+  const [guestPendingCount, setGuestPendingCount] = useState(0);
+  const [migrating, setMigrating] = useState(false);
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
-  const [branchDrawer, setBranchDrawer] = useState<LocalProject | null>(null);
+  const [branchDrawer, setBranchDrawer] = useState<UnifiedProject | null>(null);
   const [newBranchName, setNewBranchName] = useState('');
-  const [analyticsDrawer, setAnalyticsDrawer] = useState<LocalProject | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<LocalProject | null>(null);
+  const [analyticsDrawer, setAnalyticsDrawer] = useState<UnifiedProject | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<UnifiedProject | null>(null);
   const [deleteConfirmName, setDeleteConfirmName] = useState('');
 
   const reload = async () => {
-    const list = await listGuestProjects();
-    if (list.length === 0) {
-      const starter = await createGuestProject('my-first-blocks', '我的第一個 WusperBlock 專案');
-      setProjects([starter]);
-    } else {
-      setProjects(list);
+    if (user) {
+      try {
+        const res = await api.listProjects();
+        setProjects(
+          res.projects.map((p) => ({
+            id: p.id,
+            name: p.name,
+            slug: p.slug,
+            description: p.description || '',
+            isPublic: Boolean(p.is_public),
+            defaultBranch: p.default_branch,
+            branchNames: p.branch_names && p.branch_names.length > 0 ? p.branch_names : [p.default_branch],
+            viewsCount: p.views_count,
+            runsCount: p.runs_count,
+            forksCount: p.forks_count,
+            source: 'cloud'
+          }))
+        );
+        const local = await listGuestProjects();
+        setGuestPendingCount(local.length);
+        return;
+      } catch {}
     }
+
+    const list = await listGuestProjects();
+    const ensured =
+      list.length === 0
+        ? [await createGuestProject('my-first-blocks', '我的第一個 WusperBlock 專案')]
+        : list;
+    setProjects(
+      ensured.map((p) => ({
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        description: p.description,
+        isPublic: p.isPublic,
+        defaultBranch: p.defaultBranch,
+        branchNames: Object.keys(p.branches),
+        viewsCount: p.viewsCount,
+        runsCount: p.runsCount,
+        forksCount: p.forksCount,
+        source: 'guest',
+        rawGuest: p
+      }))
+    );
   };
 
   useEffect(() => {
     reload();
-  }, []);
+  }, [user]);
+
+  const handleMigrateGuestToCloud = async () => {
+    if (!user) return;
+    setMigrating(true);
+    try {
+      const local = await listGuestProjects();
+      for (const item of local) {
+        const ast = item.branches[item.defaultBranch];
+        await api.createProject(item.name, item.description, item.isPublic, ast).catch(() => {});
+        await deleteGuestProject(item.id);
+      }
+      setGuestPendingCount(0);
+      await reload();
+    } finally {
+      setMigrating(false);
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
+    if (user) {
+      const created = await api.createProject(newName, newDesc);
+      setNewName('');
+      setNewDesc('');
+      setCreateOpen(false);
+      await reload();
+      navigate(`/${created.slug}/${created.defaultBranch}/edit`);
+      return;
+    }
     const prj = await createGuestProject(newName, newDesc);
     setNewName('');
     setNewDesc('');
@@ -68,13 +151,22 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
     navigate(`/${prj.slug}/${prj.defaultBranch}/edit`);
   };
 
-  const handleTogglePublic = async (p: LocalProject) => {
-    await saveGuestProject({ ...p, isPublic: !p.isPublic });
+  const handleTogglePublic = async (p: UnifiedProject) => {
+    if (p.source === 'cloud') {
+      await api.updateProject(p.slug, { isPublic: !p.isPublic });
+    } else if (p.rawGuest) {
+      await saveGuestProject({ ...p.rawGuest, isPublic: !p.isPublic });
+    }
     await reload();
   };
 
-  const handleExportWcode = (p: LocalProject) => {
-    const blob = new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' });
+  const handleExportWcode = async (p: UnifiedProject) => {
+    let payload: unknown = p.rawGuest || p;
+    if (p.source === 'cloud') {
+      const snap = await api.getSnapshot(p.slug, p.defaultBranch).catch(() => null);
+      payload = { name: p.name, slug: p.slug, defaultBranch: p.defaultBranch, ast: snap?.ast || null };
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -87,21 +179,35 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
     e.preventDefault();
     if (!branchDrawer || !newBranchName.trim()) return;
     const clean = newBranchName.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-    if (branchDrawer.branches[clean]) return;
-    const baseAst = branchDrawer.branches[branchDrawer.defaultBranch];
-    const updated: LocalProject = {
-      ...branchDrawer,
-      branches: { ...branchDrawer.branches, [clean]: JSON.parse(JSON.stringify(baseAst)) }
-    };
-    await saveGuestProject(updated);
-    setBranchDrawer(updated);
+    if (branchDrawer.branchNames.includes(clean)) return;
+
+    if (branchDrawer.source === 'cloud') {
+      await api.createBranch(branchDrawer.slug, clean, branchDrawer.defaultBranch);
+      setBranchDrawer({ ...branchDrawer, branchNames: [...branchDrawer.branchNames, clean] });
+    } else if (branchDrawer.rawGuest) {
+      const baseAst = branchDrawer.rawGuest.branches[branchDrawer.defaultBranch];
+      const updated: LocalProject = {
+        ...branchDrawer.rawGuest,
+        branches: { ...branchDrawer.rawGuest.branches, [clean]: JSON.parse(JSON.stringify(baseAst)) }
+      };
+      await saveGuestProject(updated);
+      setBranchDrawer({
+        ...branchDrawer,
+        branchNames: Object.keys(updated.branches),
+        rawGuest: updated
+      });
+    }
     setNewBranchName('');
     await reload();
   };
 
   const handleDelete = async () => {
     if (!deleteTarget || deleteConfirmName !== deleteTarget.name) return;
-    await deleteGuestProject(deleteTarget.id);
+    if (deleteTarget.source === 'cloud') {
+      await api.deleteProject(deleteTarget.slug);
+    } else {
+      await deleteGuestProject(deleteTarget.id);
+    }
     setDeleteTarget(null);
     setDeleteConfirmName('');
     await reload();
@@ -113,7 +219,7 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
 
   return (
     <main style={{ maxWidth: 1240, margin: '0 auto', padding: '28px 20px 80px' }}>
-      {!user && (
+      {!user ? (
         <div
           className="card"
           style={{
@@ -129,12 +235,36 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
             <CloudOff size={16} strokeWidth={1.75} />
-            <span>目前為訪客本地工作區（IndexedDB 持久化），登入即可將專案同步至 Cloudflare 雲端。</span>
+            <span>目前為訪客模式，登入即可將專案同步至雲端。</span>
           </div>
           <Link to="/auth/login" className="btn btn-sm btn-primary">
             立即登入同步
           </Link>
         </div>
+      ) : (
+        guestPendingCount > 0 && (
+          <div
+            className="card"
+            style={{
+              padding: '12px 18px',
+              marginBottom: 20,
+              background: 'var(--bg-surface)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 10
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
+              <CloudUpload size={16} strokeWidth={1.75} />
+              <span>偵測到 {guestPendingCount} 個本機訪客專案，可一鍵遷移同步至你的雲端帳號。</span>
+            </div>
+            <button type="button" className="btn btn-sm btn-primary" disabled={migrating} onClick={handleMigrateGuestToCloud}>
+              {migrating ? '遷移中...' : '匯入至雲端'}
+            </button>
+          </div>
+        )
       )}
 
       {/* Top Toolbar */}
@@ -149,9 +279,17 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
         }}
       >
         <div>
-          <h1 style={{ margin: '0 0 4px', fontSize: 26, letterSpacing: '-0.02em' }}>工作台</h1>
+          <h1 style={{ margin: '0 0 4px', fontSize: 26, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 10 }}>
+            工作台
+            {user && (
+              <span className="pill" style={{ color: 'var(--success)' }}>
+                <Cloud size={12} strokeWidth={1.75} />
+                雲端同步中
+              </span>
+            )}
+          </h1>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-            管理你的積木專案、分支快照與公開發布設定
+            管理你的專案與分支
           </p>
         </div>
 
@@ -191,9 +329,13 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
                 const file = e.target.files?.[0];
                 if (!file) return;
                 try {
-                  const parsed = JSON.parse(await file.text()) as LocalProject;
-                  parsed.id = `local_${Date.now().toString(36)}`;
-                  await saveGuestProject(parsed);
+                  const parsed = JSON.parse(await file.text());
+                  if (user) {
+                    await api.createProject(parsed.name || 'imported-project', parsed.description || '', false, parsed.ast);
+                  } else {
+                    parsed.id = `local_${Date.now().toString(36)}`;
+                    await saveGuestProject(parsed as LocalProject);
+                  }
                   await reload();
                 } catch {}
               }}
@@ -248,7 +390,7 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
               </Link>
               <button type="button" className="btn btn-sm" onClick={() => setBranchDrawer(p)}>
                 <GitBranch size={13} strokeWidth={1.75} />
-                分支 ({Object.keys(p.branches).length})
+                分支 ({p.branchNames.length})
               </button>
               <button type="button" className="btn btn-sm" onClick={() => setAnalyticsDrawer(p)}>
                 <BarChart3 size={13} strokeWidth={1.75} />
@@ -313,7 +455,7 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {Object.keys(branchDrawer.branches).map((br) => (
+              {branchDrawer.branchNames.map((br) => (
                 <div
                   key={br}
                   style={{
@@ -385,7 +527,7 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
           <div className="modal-panel" onClick={(e) => e.stopPropagation()} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <h3 style={{ margin: 0, fontSize: 17, color: 'var(--danger)' }}>確認刪除專案</h3>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-              請輸入專案名稱 <strong>{deleteTarget.name}</strong> 以確認刪除（此動作無法復原）。
+              請輸入專案名稱 <strong>{deleteTarget.name}</strong> 以確認刪除（此動作將同步清理雲端與快照，無法復原）。
             </p>
             <input
               className="input"

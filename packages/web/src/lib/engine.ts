@@ -124,31 +124,31 @@ export function createStarterAst(projectName: string): ProjectAst {
           blk_1: {
             id: 'blk_1',
             type: 'event.on_start',
-            pos: { x: 72, y: 56 },
+            pos: { x: 64, y: 56 },
             next: 'blk_2'
           },
           blk_2: {
             id: 'blk_2',
             type: 'ui.print',
-            pos: { x: 72, y: 128 },
-            inputs: { text: { kind: 'literal', value: `歡迎使用 ${projectName}（WusperBlock 引擎）` } },
+            pos: { x: 64, y: 114 },
+            inputs: { text: { kind: 'literal', value: `你好，${projectName}` } },
             next: 'blk_3'
           },
           blk_3: {
             id: 'blk_3',
             type: 'ui.button',
-            pos: { x: 72, y: 204 },
+            pos: { x: 64, y: 212 },
             inputs: {
               label: { kind: 'literal', value: '執行即時互動' },
-              message: { kind: 'literal', value: '來自 sandbox.wusper.com 的安全執行回應！' }
+              message: { kind: 'literal', value: '按鈕已觸發！' }
             },
             next: 'blk_4'
           },
           blk_4: {
             id: 'blk_4',
             type: 'debug.log',
-            pos: { x: 72, y: 280 },
-            inputs: { message: { kind: 'literal', value: '所有積木已成功編譯為 ES2022 JavaScript' } },
+            pos: { x: 64, y: 344 },
+            inputs: { message: { kind: 'literal', value: '程式執行完成' } },
             next: null
           }
         }

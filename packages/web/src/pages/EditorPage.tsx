@@ -18,6 +18,7 @@ import {
   Trash2,
   X
 } from 'lucide-react';
+import { UserProfile, api } from '../lib/api';
 import {
   BLOCK_CATEGORIES,
   BLOCK_DEFINITIONS,
@@ -36,14 +37,28 @@ interface ConsoleEntry {
   ts: string;
 }
 
+interface EditorPageProps {
+  user: UserProfile | null;
+}
+
 const SANDBOX_URL = 'https://sandbox.wusper.com';
 
-export function EditorPage() {
+// Accurate height calculation per block so auto-layout and new blocks NEVER overlap or leave uneven gaps
+function estimateBlockHeight(node: BlockNode): number {
+  const inputCount = Object.keys(node.inputs || {}).length;
+  if (inputCount === 0) return 44;
+  return 44 + inputCount * 34 + 6;
+}
+
+const BLOCK_VERTICAL_GAP = 14;
+
+export function EditorPage({ user }: EditorPageProps) {
   const { project: projectSlug, branch = 'main', username } = useParams();
   const navigate = useNavigate();
   const readOnly = Boolean(username);
 
-  const [project, setProject] = useState<LocalProject | null>(null);
+  const [projectTitle, setProjectTitle] = useState(projectSlug || 'demo');
+  const [guestProject, setGuestProject] = useState<LocalProject | null>(null);
   const [ast, setAst] = useState<ProjectAst>(() => createStarterAst(projectSlug || 'demo'));
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [blockSearch, setBlockSearch] = useState('');
@@ -55,24 +70,35 @@ export function EditorPage() {
   const [logs, setLogs] = useState<ConsoleEntry[]>([]);
   const [mobileTab, setMobileTab] = useState<'blocks' | 'canvas' | 'preview'>('canvas');
 
-  // Dragging state on pegboard
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const dragOffsetRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!projectSlug) return;
+    if (user && !readOnly) {
+      api
+        .getSnapshot(projectSlug, branch)
+        .then((res) => {
+          if (res.projectName) setProjectTitle(res.projectName);
+          if (res.ast) setAst(res.ast);
+        })
+        .catch(() => {});
+      return;
+    }
+
     getGuestProjectBySlug(projectSlug).then((found) => {
       if (found) {
-        setProject(found);
+        setGuestProject(found);
+        setProjectTitle(found.name);
         const branchAst = found.branches[branch] || found.branches[found.defaultBranch];
         if (branchAst) setAst(branchAst);
       }
     });
-  }, [projectSlug, branch]);
+  }, [projectSlug, branch, user, readOnly]);
 
-  // Listen for sandbox postMessage events
   useEffect(() => {
     const handler = (ev: MessageEvent) => {
       if (ev.origin !== SANDBOX_URL) return;
@@ -98,7 +124,7 @@ export function EditorPage() {
           {
             id: Date.now() + Math.random(),
             level: 'error',
-            text: msg.payload?.message || 'Execution error',
+            text: msg.payload?.message || '執行錯誤',
             ts: new Date().toLocaleTimeString()
           }
         ]);
@@ -114,18 +140,28 @@ export function EditorPage() {
 
   const compiledJs = useMemo(() => transpileAstToJs(ast), [ast]);
 
-  // Auto-save to IndexedDB
-  const persistAst = async (nextAst: ProjectAst) => {
+  const persistAst = (nextAst: ProjectAst) => {
     setAst(nextAst);
-    if (!project || readOnly) return;
+    if (readOnly || !projectSlug) return;
     setSaveStatus('saving');
-    const updated: LocalProject = {
-      ...project,
-      branches: { ...project.branches, [branch]: nextAst }
-    };
-    setProject(updated);
-    await saveGuestProject(updated);
-    setTimeout(() => setSaveStatus('saved'), 250);
+
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(async () => {
+      try {
+        if (user) {
+          await api.saveSnapshot(projectSlug, branch, nextAst, 'Auto-save');
+        } else if (guestProject) {
+          const updated: LocalProject = {
+            ...guestProject,
+            branches: { ...guestProject.branches, [branch]: nextAst }
+          };
+          setGuestProject(updated);
+          await saveGuestProject(updated);
+        }
+      } finally {
+        setSaveStatus('saved');
+      }
+    }, 500);
   };
 
   const handleRun = () => {
@@ -143,20 +179,35 @@ export function EditorPage() {
     if (readOnly) return;
     const mod = ast.modules[0];
     const existing = Object.values(mod.nodes);
-    const maxY = existing.reduce((m, n) => Math.max(m, n.pos.y), 40);
+    const nextY = existing.reduce((maxBottom, n) => {
+      const bottom = n.pos.y + estimateBlockHeight(n) + BLOCK_VERTICAL_GAP;
+      return Math.max(maxBottom, bottom);
+    }, 56);
+
     const id = `blk_${Date.now().toString(36)}`;
     const newNode: BlockNode = {
       id,
       type: def.type,
-      pos: { x: 72, y: maxY + 76 },
+      pos: { x: 64, y: nextY },
       inputs: def.defaultInputs ? JSON.parse(JSON.stringify(def.defaultInputs)) : undefined,
       next: null
     };
-    const nextAst: ProjectAst = {
+    persistAst({
       ...ast,
       modules: [{ ...mod, nodes: { ...mod.nodes, [id]: newNode } }]
-    };
-    persistAst(nextAst);
+    });
+  };
+
+  const autoOrganize = () => {
+    const mod = ast.modules[0];
+    const sorted = Object.values(mod.nodes).sort((a, b) => a.pos.y - b.pos.y);
+    const organized: Record<string, BlockNode> = {};
+    let cursorY = 56;
+    for (const n of sorted) {
+      organized[n.id] = { ...n, pos: { x: 64, y: cursorY } };
+      cursorY += estimateBlockHeight(n) + BLOCK_VERTICAL_GAP;
+    }
+    persistAst({ ...ast, modules: [{ ...mod, nodes: organized }] });
   };
 
   const updateInput = (nodeId: string, key: string, value: string) => {
@@ -247,33 +298,33 @@ export function EditorPage() {
           <Link to="/workbench" className="btn btn-icon btn-ghost" title="返回工作台">
             <ArrowLeft size={16} strokeWidth={1.75} />
           </Link>
-          <span style={{ fontWeight: 650, fontSize: 14 }}>{project?.name || projectSlug}</span>
+          <span style={{ fontWeight: 650, fontSize: 14 }}>{projectTitle}</span>
           <span className="pill">
             <GitBranch size={12} strokeWidth={1.75} />
             {branch}
           </span>
-          {project && Object.keys(project.branches).length > 1 && (
+          {guestProject && Object.keys(guestProject.branches).length > 1 && (
             <select
               className="input"
               style={{ width: 'auto', padding: '4px 10px', fontSize: 12, borderRadius: 9999 }}
               value={branch}
-              onChange={(e) => navigate(`/${project.slug}/${e.target.value}/edit`)}
+              onChange={(e) => navigate(`/${guestProject.slug}/${e.target.value}/edit`)}
             >
-              {Object.keys(project.branches).map((br) => (
+              {Object.keys(guestProject.branches).map((br) => (
                 <option key={br} value={br}>{br}</option>
               ))}
             </select>
           )}
           <span className="pill hide-mobile" style={{ color: saveStatus === 'saved' ? 'var(--success)' : 'var(--text-secondary)' }}>
             {saveStatus === 'saved' ? <Check size={12} /> : <Save size={12} />}
-            {readOnly ? '唯讀檢視' : saveStatus === 'saved' ? '已自動儲存' : '儲存中...'}
+            {readOnly ? '唯讀' : saveStatus === 'saved' ? '已儲存' : '儲存中...'}
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => setShowCodeModal(true)}>
             <Code2 size={14} strokeWidth={1.75} />
-            <span className="hide-mobile">檢視編譯 JS</span>
+            <span className="hide-mobile">程式碼</span>
           </button>
 
           {!running ? (
@@ -295,7 +346,7 @@ export function EditorPage() {
         style={{
           flex: 1,
           display: 'grid',
-          gridTemplateColumns: '260px 1fr 360px',
+          gridTemplateColumns: '250px 1fr 360px',
           minHeight: 0
         }}
         className="editor-grid"
@@ -305,7 +356,7 @@ export function EditorPage() {
           style={{
             borderRight: '1px solid var(--border)',
             background: 'var(--bg-surface)',
-            display: mobileTab === 'blocks' ? 'flex' : 'flex',
+            display: 'flex',
             flexDirection: 'column',
             minHeight: 0
           }}
@@ -364,10 +415,7 @@ export function EditorPage() {
                   color: 'var(--text-primary)'
                 }}
               >
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>{def.label}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{def.type}</div>
-                </div>
+                <span style={{ fontSize: 13, fontWeight: 550 }}>{def.label}</span>
                 <Plus size={14} strokeWidth={1.75} />
               </button>
             ))}
@@ -376,7 +424,7 @@ export function EditorPage() {
           <div style={{ padding: 12, borderTop: '1px solid var(--border)' }}>
             <button type="button" className="btn btn-sm" style={{ width: '100%' }} onClick={() => setShowExtModal(true)}>
               <Puzzle size={14} strokeWidth={1.75} />
-              + 擴充積木庫
+              擴充積木庫
             </button>
           </div>
         </aside>
@@ -396,30 +444,19 @@ export function EditorPage() {
           <div style={{ position: 'sticky', top: 12, left: 12, zIndex: 5, display: 'inline-flex', gap: 8, padding: '0 12px' }}>
             <span className="pill">
               <Blocks size={12} strokeWidth={1.75} />
-              main.wb ({nodes.length} 個積木)
+              main ({nodes.length})
             </span>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                const mod = ast.modules[0];
-                const sorted = Object.values(mod.nodes).sort((a, b) => a.pos.y - b.pos.y);
-                const organized: Record<string, BlockNode> = {};
-                sorted.forEach((n, idx) => {
-                  organized[n.id] = { ...n, pos: { x: 72, y: 56 + idx * 76 } };
-                });
-                persistAst({ ...ast, modules: [{ ...mod, nodes: organized }] });
-              }}
-            >
+            <button type="button" className="btn btn-sm" onClick={autoOrganize}>
               <RotateCcw size={12} strokeWidth={1.75} />
-              自動排版
+              整理排版
             </button>
           </div>
 
-          <div style={{ position: 'relative', minHeight: 800, minWidth: 680 }}>
+          <div style={{ position: 'relative', minHeight: 820, minWidth: 680 }}>
             {nodes.map((node) => {
               const def = BLOCK_DEFINITIONS.find((d) => d.type === node.type);
               const isHat = def?.shape === 'hat';
+              const entries = Object.entries(node.inputs || {});
               return (
                 <div
                   key={node.id}
@@ -428,20 +465,20 @@ export function EditorPage() {
                     position: 'absolute',
                     left: node.pos.x,
                     top: node.pos.y,
-                    minWidth: 280,
-                    maxWidth: 440,
+                    width: 340,
                     padding: '10px 14px',
-                    borderRadius: isHat ? '20px 20px 12px 12px' : 12,
+                    borderRadius: isHat ? '20px 20px 12px 12px' : 14,
                     background: isHat ? 'var(--accent)' : 'var(--bg-elevated)',
                     color: isHat ? 'var(--accent-fg)' : 'var(--text-primary)',
                     border: `1px solid ${draggingId === node.id ? 'var(--text-primary)' : 'var(--border-strong)'}`,
                     borderLeft: isHat ? undefined : `4px solid ${def?.accentColor || 'var(--text-primary)'}`,
                     boxShadow: draggingId === node.id ? 'var(--shadow-md)' : 'var(--shadow-sm)',
                     cursor: readOnly ? 'default' : 'grab',
-                    transition: draggingId === node.id ? 'none' : 'box-shadow 0.2s var(--spring)'
+                    transition: draggingId === node.id ? 'none' : 'box-shadow 0.2s var(--spring)',
+                    zIndex: draggingId === node.id ? 20 : 1
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, height: 22 }}>
                     <span style={{ fontSize: 13, fontWeight: 650 }}>{def?.label || node.type}</span>
                     {!readOnly && (
                       <button
@@ -452,7 +489,9 @@ export function EditorPage() {
                           background: 'transparent',
                           color: isHat ? 'var(--accent-fg)' : 'var(--text-secondary)',
                           cursor: 'pointer',
-                          padding: 2
+                          padding: 2,
+                          display: 'inline-flex',
+                          alignItems: 'center'
                         }}
                         title="刪除積木"
                       >
@@ -461,16 +500,16 @@ export function EditorPage() {
                     )}
                   </div>
 
-                  {node.inputs && Object.keys(node.inputs).length > 0 && (
+                  {entries.length > 0 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-                      {Object.entries(node.inputs).map(([key, inp]) => (
-                        <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 11, color: 'var(--text-secondary)', minWidth: 52, fontFamily: 'monospace' }}>
+                      {entries.map(([key, inp]) => (
+                        <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, height: 28 }}>
+                          <span style={{ fontSize: 11, color: 'var(--text-secondary)', width: 56, flexShrink: 0, fontFamily: 'monospace' }}>
                             {key}
                           </span>
                           <input
                             className="input"
-                            style={{ padding: '4px 8px', fontSize: 12, borderRadius: 8 }}
+                            style={{ padding: '4px 10px', fontSize: 12, borderRadius: 8, height: 28 }}
                             value={inp.value}
                             disabled={readOnly}
                             onChange={(e) => updateInput(node.id, key, e.target.value)}
@@ -485,7 +524,7 @@ export function EditorPage() {
           </div>
         </section>
 
-        {/* Right: Live Sandbox Preview & Console */}
+        {/* Right: Live Preview & Console */}
         <section
           style={{
             borderLeft: '1px solid var(--border)',
@@ -514,7 +553,7 @@ export function EditorPage() {
                   background: sandboxReady ? 'var(--success)' : '#f59e0b'
                 }}
               />
-              sandbox.wusper.com
+              實時預覽
             </span>
             <a href={SANDBOX_URL} target="_blank" rel="noreferrer" className="btn btn-icon btn-ghost" style={{ width: 28, height: 28 }}>
               <Maximize2 size={13} strokeWidth={1.75} />
@@ -524,17 +563,16 @@ export function EditorPage() {
           <div style={{ flex: 1, minHeight: 0, background: '#fff' }}>
             <iframe
               ref={iframeRef}
-              title="Wusper Live Sandbox"
+              title="Live Preview"
               src={SANDBOX_URL}
               sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock"
               style={{ width: '100%', height: '100%', border: 'none' }}
             />
           </div>
 
-          {/* Collapsible Console */}
           <div
             style={{
-              height: 190,
+              height: 180,
               borderTop: '1px solid var(--border)',
               background: 'var(--bg-elevated)',
               display: 'flex',
@@ -554,7 +592,7 @@ export function EditorPage() {
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <Terminal size={13} strokeWidth={1.75} />
-                除錯台 Console ({logs.length})
+                除錯台 ({logs.length})
               </span>
               <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setLogs([])}>
                 清除
@@ -562,7 +600,7 @@ export function EditorPage() {
             </div>
             <div style={{ flex: 1, overflowY: 'auto', padding: 10, fontFamily: 'monospace', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
               {logs.length === 0 ? (
-                <span style={{ color: 'var(--text-secondary)' }}>點擊右上角「執行」以於隔離沙盒運行積木程式...</span>
+                <span style={{ color: 'var(--text-secondary)' }}>點擊「執行」檢視輸出...</span>
               ) : (
                 logs.map((entry) => (
                   <div
@@ -581,12 +619,11 @@ export function EditorPage() {
         </section>
       </div>
 
-      {/* Compiled JS Modal */}
       {showCodeModal && (
         <div className="modal-backdrop" onClick={() => setShowCodeModal(false)}>
           <div className="modal-panel" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>WusperBlock 編譯輸出 (ES2022 JavaScript)</h3>
+              <h3 style={{ margin: 0, fontSize: 16 }}>生成的程式碼</h3>
               <button type="button" className="btn btn-icon btn-ghost" onClick={() => setShowCodeModal(false)}>
                 <X size={16} />
               </button>
@@ -609,33 +646,26 @@ export function EditorPage() {
         </div>
       )}
 
-      {/* Extension Import Modal */}
       {showExtModal && (
         <div className="modal-backdrop" onClick={() => setShowExtModal(false)}>
           <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Puzzle size={16} /> 匯入外部擴充積木套件
+                <Puzzle size={16} /> 匯入擴充積木
               </h3>
               <button type="button" className="btn btn-icon btn-ghost" onClick={() => setShowExtModal(false)}>
                 <X size={16} />
               </button>
             </div>
-            <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-              支援標準 ES Module / JSON Manifest 擴充套件。所有第三方擴充程式碼皆僅於 <code>sandbox.wusper.com</code> 內執行。
-            </p>
-            <input className="input" placeholder="https://raw.githubusercontent.com/.../extension.js" style={{ marginBottom: 12 }} />
+            <input className="input" placeholder="輸入擴充套件連結..." style={{ marginBottom: 12 }} />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" className="btn" onClick={() => setShowExtModal(false)}>關閉</button>
-              <button type="button" className="btn btn-primary" onClick={() => setShowExtModal(false)}>
-                審查權限並載入（Phase 3）
-              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setShowExtModal(false)}>載入</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Mobile bottom switcher */}
       <div
         className="mobile-banner"
         style={{
@@ -646,8 +676,8 @@ export function EditorPage() {
         }}
       >
         <button type="button" className={`btn btn-sm ${mobileTab === 'blocks' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMobileTab('blocks')}>積木庫</button>
-        <button type="button" className={`btn btn-sm ${mobileTab === 'canvas' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMobileTab('canvas')}>釘板畫布</button>
-        <button type="button" className={`btn btn-sm ${mobileTab === 'preview' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMobileTab('preview')}>實時預覽</button>
+        <button type="button" className={`btn btn-sm ${mobileTab === 'canvas' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMobileTab('canvas')}>畫布</button>
+        <button type="button" className={`btn btn-sm ${mobileTab === 'preview' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMobileTab('preview')}>預覽</button>
       </div>
     </div>
   );

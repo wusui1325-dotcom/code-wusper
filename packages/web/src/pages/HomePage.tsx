@@ -1,18 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  Code2,
-  Compass,
-  Eye,
-  Flame,
-  Globe,
-  Layers,
-  Play,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Zap
-} from 'lucide-react';
+import { Code2, Compass, Eye, Flame, Layers, Play, Search } from 'lucide-react';
 import { PlazaProject, UserProfile, api } from '../lib/api';
 import { GuestModal } from '../components/GuestModal';
 import { HeroBlockDemo } from '../components/HeroBlockDemo';
@@ -26,9 +14,9 @@ const TAGS = ['全部', '遊戲', '工具', '網路應用', '動畫'];
 const SAMPLE_PLAZA: PlazaProject[] = [
   {
     id: 'demo-edge-ping',
-    name: 'Edge API 探測儀',
-    slug: 'edge-api-probe',
-    description: '透過對外 HTTP 積木即時測試 API 延遲並渲染黑白極簡儀表板。',
+    name: '即時狀態面板',
+    slug: 'status-panel',
+    description: '透過網路請求積木快速打造極簡即時狀態看板。',
     default_branch: 'main',
     tags_json: JSON.stringify(['網路應用', '工具']),
     views_count: 128,
@@ -39,9 +27,9 @@ const SAMPLE_PLAZA: PlazaProject[] = [
   },
   {
     id: 'demo-reactive-counter',
-    name: '響應式互動計數器',
-    slug: 'reactive-counter',
-    description: '示範 WusperBlock 事件帽、響應式變數與按鈕積木的即時編譯。',
+    name: '互動計數器',
+    slug: 'interactive-counter',
+    description: '使用事件與按鈕積木建立流暢的即時互動介面。',
     default_branch: 'main',
     tags_json: JSON.stringify(['工具', '動畫']),
     views_count: 96,
@@ -54,7 +42,7 @@ const SAMPLE_PLAZA: PlazaProject[] = [
     id: 'demo-loop-art',
     name: '循環幾何畫布',
     slug: 'loop-geometry',
-    description: '附帶 Loop Guard 防護的高效能迴圈視覺化範例。',
+    description: '以迴圈積木即時繪製極簡黑白幾何動態。',
     default_branch: 'main',
     tags_json: JSON.stringify(['動畫', '遊戲']),
     views_count: 84,
@@ -85,9 +73,7 @@ export function HomePage({ user }: HomePageProps) {
           setProjects([]);
         }
       })
-      .catch(() => {
-        setProjects(SAMPLE_PLAZA);
-      });
+      .catch(() => setProjects(SAMPLE_PLAZA));
   }, [sort, query]);
 
   const filtered = projects.filter((p) => {
@@ -101,51 +87,43 @@ export function HomePage({ user }: HomePageProps) {
   });
 
   const handleStart = () => {
-    if (user) {
-      navigate('/workbench');
-    } else {
-      setGuestModalOpen(true);
-    }
+    if (user) navigate('/workbench');
+    else setGuestModalOpen(true);
   };
 
   return (
-    <main style={{ maxWidth: 1240, margin: '0 auto', padding: '48px 20px 80px' }}>
-      {/* Hero Section */}
+    <main style={{ maxWidth: 1160, margin: '0 auto', padding: '56px 20px 80px' }}>
+      {/* Clean Minimal Hero */}
       <section
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: 36,
+          gap: 44,
           alignItems: 'center',
-          marginBottom: 72
+          marginBottom: 80
         }}
       >
         <div>
-          <div className="pill" style={{ marginBottom: 18 }}>
-            <Sparkles size={13} strokeWidth={1.75} />
-            Cloudflare Edge Full-Stack · WusperBlock Engine v0.1
-          </div>
-
           <h1
             style={{
               margin: '0 0 16px',
-              fontSize: 'clamp(34px, 5vw, 52px)',
-              lineHeight: 1.12,
+              fontSize: 'clamp(34px, 5vw, 50px)',
+              lineHeight: 1.15,
               letterSpacing: '-0.03em',
               fontWeight: 750
             }}
           >
-            黑白流線積木，
+            拼接積木，
             <br />
-            構建大型現代應用。
+            即刻創造網頁應用。
           </h1>
 
-          <p style={{ margin: '0 0 28px', fontSize: 16, lineHeight: 1.7, color: 'var(--text-secondary)', maxWidth: 520 }}>
-            零第三方積木依賴的純自研視覺化程式引擎。支援多模組分頁、Git 風格分支管理、對外網路代理與獨立網域沙盒隔離執行。
+          <p style={{ margin: '0 0 28px', fontSize: 16, lineHeight: 1.7, color: 'var(--text-secondary)', maxWidth: 440 }}>
+            極簡直覺的視覺化程式設計工作台，即時預覽、輕鬆分享。
           </p>
 
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 28 }}>
-            <button type="button" className="btn btn-primary" style={{ padding: '12px 24px', fontSize: 15 }} onClick={handleStart}>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-primary" style={{ padding: '12px 26px', fontSize: 15 }} onClick={handleStart}>
               <Play size={16} strokeWidth={2} />
               開始
             </button>
@@ -153,21 +131,6 @@ export function HomePage({ user }: HomePageProps) {
               <Compass size={16} strokeWidth={1.75} />
               探索廣場
             </a>
-          </div>
-
-          <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 13, color: 'var(--text-secondary)' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <ShieldCheck size={15} strokeWidth={1.75} />
-              sandbox.wusper.com 隔離執行
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Globe size={15} strokeWidth={1.75} />
-              proxy.code.wusper.com 安全代理
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Zap size={15} strokeWidth={1.75} />
-              D1 + R2 + KV 邊緣同步
-            </span>
           </div>
         </div>
 
@@ -183,21 +146,16 @@ export function HomePage({ user }: HomePageProps) {
             alignItems: 'center',
             flexWrap: 'wrap',
             gap: 14,
-            marginBottom: 20
+            marginBottom: 18
           }}
         >
-          <div>
-            <h2 style={{ margin: '0 0 4px', fontSize: 24, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Layers size={22} strokeWidth={1.75} />
-              公開作品廣場
-            </h2>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)' }}>
-              直接於隔離沙盒運行社群作品，或一鍵檢視積木與 Fork。
-            </p>
-          </div>
+          <h2 style={{ margin: 0, fontSize: 22, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Layers size={20} strokeWidth={1.75} />
+            作品廣場
+          </h2>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ position: 'relative', width: 220 }}>
+            <div style={{ position: 'relative', width: 200 }}>
               <Search
                 size={15}
                 strokeWidth={1.75}
@@ -217,11 +175,11 @@ export function HomePage({ user }: HomePageProps) {
             </button>
             <button type="button" className={`btn btn-sm ${sort === 'popular' ? 'btn-primary' : ''}`} onClick={() => setSort('popular')}>
               <Flame size={14} strokeWidth={1.75} />
-              最熱門
+              熱門
             </button>
             <button type="button" className={`btn btn-sm ${sort === 'runs' ? 'btn-primary' : ''}`} onClick={() => setSort('runs')}>
               <Play size={14} strokeWidth={1.75} />
-              執行最多
+              最多執行
             </button>
           </div>
         </div>
@@ -251,29 +209,23 @@ export function HomePage({ user }: HomePageProps) {
               <div
                 className="pegboard-grid"
                 style={{
-                  height: 128,
+                  height: 112,
                   borderRadius: 12,
                   border: '1px solid var(--border)',
-                  padding: 14,
+                  padding: 12,
                   display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between'
+                  alignItems: 'flex-start'
                 }}
               >
-                <span className="pill" style={{ alignSelf: 'flex-start' }}>
-                  @{p.author_username}
-                </span>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
-                  /{p.slug}/{p.default_branch}
-                </div>
+                <span className="pill">@{p.author_username}</span>
               </div>
 
               <div>
                 <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 650 }}>{p.name}</h3>
-                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--text-secondary)' }}>{p.description}</p>
+                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: 'var(--text-secondary)' }}>{p.description}</p>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: 4 }}>
                 <div style={{ display: 'flex', gap: 12, fontSize: 12, color: 'var(--text-secondary)' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <Eye size={13} strokeWidth={1.75} />
@@ -292,7 +244,7 @@ export function HomePage({ user }: HomePageProps) {
                   </Link>
                   <Link to={`/@${p.author_username}/${p.slug}/${p.default_branch}/edit`} className="btn btn-sm">
                     <Code2 size={13} strokeWidth={1.75} />
-                    檢視積木
+                    檢視
                   </Link>
                 </div>
               </div>
