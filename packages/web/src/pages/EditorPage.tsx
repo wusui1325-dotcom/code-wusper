@@ -5,6 +5,7 @@ import {
   Blocks,
   Check,
   Code2,
+  Download,
   GitBranch,
   Maximize2,
   Play,
@@ -29,6 +30,7 @@ import {
   transpileAstToJs
 } from '../lib/engine';
 import { LocalProject, getGuestProjectBySlug, saveGuestProject } from '../lib/guestDb';
+import { exportStandaloneHtml } from '../lib/exportHtml';
 
 interface ConsoleEntry {
   id: number;
@@ -68,6 +70,7 @@ export function EditorPage({ user }: EditorPageProps) {
   const [running, setRunning] = useState(false);
   const [sandboxReady, setSandboxReady] = useState(false);
   const [logs, setLogs] = useState<ConsoleEntry[]>([]);
+  const [errorBlockId, setErrorBlockId] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<'blocks' | 'canvas' | 'preview'>('canvas');
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -119,6 +122,7 @@ export function EditorPage({ user }: EditorPageProps) {
           }
         ]);
       } else if (msg.type === 'error') {
+        if (msg.payload?.blockId) setErrorBlockId(msg.payload.blockId);
         setLogs((prev) => [
           ...prev.slice(-80),
           {
@@ -166,6 +170,7 @@ export function EditorPage({ user }: EditorPageProps) {
 
   const handleRun = () => {
     setLogs([]);
+    setErrorBlockId(null);
     setRunning(true);
     iframeRef.current?.contentWindow?.postMessage({ type: 'RUN', code: compiledJs }, SANDBOX_URL);
   };
@@ -322,6 +327,7 @@ export function EditorPage({ user }: EditorPageProps) {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button type="button" className="btn btn-sm" onClick={() => exportStandaloneHtml(projectTitle, compiledJs)} title="匯出獨立可執行 HTML"><Download size={14} strokeWidth={1.75} /><span className="hide-mobile">匯出 HTML</span></button>
           <button type="button" className="btn btn-sm" onClick={() => setShowCodeModal(true)}>
             <Code2 size={14} strokeWidth={1.75} />
             <span className="hide-mobile">程式碼</span>
@@ -381,7 +387,7 @@ export function EditorPage({ user }: EditorPageProps) {
               >
                 全部
               </button>
-              {BLOCK_CATEGORIES.slice(0, 6).map((cat) => (
+              {BLOCK_CATEGORIES.map((cat) => (
                 <button
                   key={cat.id}
                   type="button"
@@ -389,7 +395,7 @@ export function EditorPage({ user }: EditorPageProps) {
                   style={{ padding: '4px 9px', fontSize: 11 }}
                   onClick={() => setSelectedCategory(cat.id)}
                 >
-                  {cat.label.slice(0, 4)}
+                  {cat.label}
                 </button>
               ))}
             </div>
@@ -470,7 +476,7 @@ export function EditorPage({ user }: EditorPageProps) {
                     borderRadius: isHat ? '20px 20px 12px 12px' : 14,
                     background: isHat ? 'var(--accent)' : 'var(--bg-elevated)',
                     color: isHat ? 'var(--accent-fg)' : 'var(--text-primary)',
-                    border: `1px solid ${draggingId === node.id ? 'var(--text-primary)' : 'var(--border-strong)'}`,
+                    border: `1px solid ${errorBlockId === node.id ? 'var(--danger)' : draggingId === node.id ? 'var(--text-primary)' : 'var(--border-strong)'}`,
                     borderLeft: isHat ? undefined : `4px solid ${def?.accentColor || 'var(--text-primary)'}`,
                     boxShadow: draggingId === node.id ? 'var(--shadow-md)' : 'var(--shadow-sm)',
                     cursor: readOnly ? 'default' : 'grab',
@@ -510,7 +516,7 @@ export function EditorPage({ user }: EditorPageProps) {
                           <input
                             className="input"
                             style={{ padding: '4px 10px', fontSize: 12, borderRadius: 8, height: 28 }}
-                            value={inp.value}
+                            value={inp.value ?? ''}
                             disabled={readOnly}
                             onChange={(e) => updateInput(node.id, key, e.target.value)}
                           />
