@@ -107,7 +107,7 @@ export function Navbar({ user, dark, onToggleDark, onLogout }: NavbarProps) {
 
             {user ? (
               <>
-                <Link to="/workbench" className="btn btn-sm">
+                <Link to="/settings" className="btn btn-sm" title="帳號設定">
                   <User size={15} strokeWidth={1.75} />
                   @{user.username}
                 </Link>

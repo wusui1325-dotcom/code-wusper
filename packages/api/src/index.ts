@@ -207,6 +207,17 @@ app.get('/api/auth/me', async (c) => {
   return c.json({ authenticated: true, user });
 });
 
+
+// Linked OAuth providers for account settings
+app.get('/api/auth/connections', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const res = await c.env.DB.prepare('SELECT provider, created_at FROM oauth_accounts WHERE user_id = ?')
+    .bind(user.id)
+    .all();
+  return c.json({ connections: res.results || [] });
+});
+
 // OAuth 2.0 + PKCE Start (Google, X, Microsoft)
 app.get('/api/auth/:provider', async (c) => {
   const provider = c.req.param('provider') as OAuthProvider;
@@ -747,6 +758,43 @@ app.put('/api/projects/:slug/branches/:branch/snapshot', async (c) => {
   ]);
 
   return c.json({ ok: true, commitId, blockCount });
+});
+
+
+// List commit snapshot history for a branch
+app.get('/api/projects/:slug/branches/:branch/commits', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const slug = c.req.param('slug').toLowerCase();
+  const branchName = c.req.param('branch').toLowerCase();
+  const project = await c.env.DB.prepare('SELECT id FROM projects WHERE owner_id = ? AND slug = ?')
+    .bind(user.id, slug)
+    .first<{ id: string }>();
+  if (!project) return c.json({ error: 'NOT_FOUND' }, 404);
+  const res = await c.env.DB.prepare(
+    'SELECT id, branch_name, message, block_count, created_at FROM commits WHERE project_id = ? AND branch_name = ? ORDER BY created_at DESC LIMIT 30'
+  )
+    .bind(project.id, branchName)
+    .all();
+  return c.json({ commits: res.results || [] });
+});
+
+// Fetch a specific historical commit AST snapshot from R2
+app.get('/api/projects/:slug/commits/:commitId', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const slug = c.req.param('slug').toLowerCase();
+  const commitId = c.req.param('commitId');
+  const row = await c.env.DB.prepare(
+    `SELECT cm.r2_snapshot_key FROM commits cm JOIN projects p ON cm.project_id = p.id
+     WHERE p.owner_id = ? AND p.slug = ? AND cm.id = ?`
+  )
+    .bind(user.id, slug, commitId)
+    .first<{ r2_snapshot_key: string }>();
+  if (!row) return c.json({ error: 'NOT_FOUND' }, 404);
+  const obj = await c.env.R2.get(row.r2_snapshot_key);
+  if (!obj) return c.json({ error: 'SNAPSHOT_MISSING' }, 404);
+  return c.json({ ast: await obj.json() });
 });
 
 export default {

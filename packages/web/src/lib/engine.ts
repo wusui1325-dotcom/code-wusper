@@ -1,5 +1,6 @@
 // WusperBlock AST & Transpiler v0.2 — supports all 10 block categories, branches, nested expressions & Loop Guard
 import { FULL_BLOCK_CATALOG, TEN_CATEGORIES } from './blocksCatalog';
+import { BlockExtensionManifest } from './extensions';
 
 export type BlockShape = 'hat' | 'statement' | 'c-block' | 'expression' | 'boolean';
 
@@ -128,7 +129,7 @@ function compileExpr(node: BlockNode, key: string, allNodes: Record<string, Bloc
   return esc(inp.value ?? fallback);
 }
 
-function compileNode(node: BlockNode, allNodes: Record<string, BlockNode>, indent = ''): string[] {
+function compileNode(node: BlockNode, allNodes: Record<string, BlockNode>, extTemplates: Record<string, string>, indent = ''): string[] {
   if (node.disabled) return [`${indent}// (disabled) ${node.type}`];
   const lines: string[] = [`${indent}wb.trace(${esc(node.id)});`];
 
@@ -138,7 +139,7 @@ function compileNode(node: BlockNode, allNodes: Record<string, BlockNode>, inden
     const seen = new Set<string>();
     while (curId && allNodes[curId] && !seen.has(curId)) {
       seen.add(curId);
-      out.push(...compileNode(allNodes[curId], allNodes, nextIndent));
+      out.push(...compileNode(allNodes[curId], allNodes, extTemplates, nextIndent));
       curId = allNodes[curId].next || null;
     }
     return out;
@@ -254,33 +255,26 @@ function compileNode(node: BlockNode, allNodes: Record<string, BlockNode>, inden
     case 'debug.timer_end':
       lines.push(`${indent}wb.timerEnd(${compileExpr(node, 'label', allNodes)});`);
       break;
-    default:
-      lines.push(`${indent}console.warn("未知積木:", ${esc(node.type)});`);
+    default: {
+      const tpl = extTemplates[node.type];
+      if (tpl) {
+        const rendered = tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => compileExpr(node, k, allNodes));
+        lines.push(`${indent}${rendered}`);
+      } else {
+        lines.push(`${indent}console.warn("未知積木:", ${esc(node.type)});`);
+      }
+      break;
+    }
   }
   return lines;
 }
 
-export function transpileAstToJs(ast: ProjectAst): string {
-  const mod = ast.modules[0];
-  if (!mod) return '// Empty project\n';
+export function transpileAstToJs(ast: ProjectAst, extensions: BlockExtensionManifest[] = []): string {
+  if (!ast.modules || ast.modules.length === 0) return '// Empty project\n';
 
-  const allNodes = mod.nodes;
-  const childIds = new Set<string>();
-  for (const n of Object.values(allNodes)) {
-    if (n.inputs) {
-      for (const inp of Object.values(n.inputs)) {
-        if (inp.kind === 'block' && inp.blockId) childIds.add(inp.blockId);
-      }
-    }
-    if (n.branches) {
-      for (const bid of Object.values(n.branches)) {
-        let cur = bid;
-        while (cur && allNodes[cur] && !childIds.has(cur)) {
-          childIds.add(cur);
-          cur = allNodes[cur].next || null;
-        }
-      }
-    }
+  const extTemplates: Record<string, string> = {};
+  for (const ext of extensions) {
+    if (ext.templates) Object.assign(extTemplates, ext.templates);
   }
 
   const lines: string[] = [
@@ -289,12 +283,40 @@ export function transpileAstToJs(ast: ProjectAst): string {
     ''
   ];
 
-  const topNodes = Object.values(allNodes)
-    .filter((n) => !childIds.has(n.id))
-    .sort((a, b) => a.pos.y - b.pos.y);
+  // Compile non-main helper modules first so functions are registered before main runs
+  const orderedModules = [
+    ...ast.modules.filter((m) => m.name !== 'main'),
+    ...ast.modules.filter((m) => m.name === 'main')
+  ];
 
-  for (const node of topNodes) {
-    lines.push(...compileNode(node, allNodes));
+  for (const mod of orderedModules) {
+    const allNodes = mod.nodes || {};
+    const childIds = new Set<string>();
+    for (const n of Object.values(allNodes)) {
+      if (n.inputs) {
+        for (const inp of Object.values(n.inputs)) {
+          if (inp.kind === 'block' && inp.blockId) childIds.add(inp.blockId);
+        }
+      }
+      if (n.branches) {
+        for (const bid of Object.values(n.branches)) {
+          let cur = bid;
+          while (cur && allNodes[cur] && !childIds.has(cur)) {
+            childIds.add(cur);
+            cur = allNodes[cur].next || null;
+          }
+        }
+      }
+    }
+    const topNodes = Object.values(allNodes)
+      .filter((n) => !childIds.has(n.id))
+      .sort((a, b) => a.pos.y - b.pos.y);
+    if (topNodes.length > 0) {
+      lines.push(`// --- module: ${mod.name} ---`);
+      for (const node of topNodes) {
+        lines.push(...compileNode(node, allNodes, extTemplates));
+      }
+    }
   }
 
   return lines.join('\n');

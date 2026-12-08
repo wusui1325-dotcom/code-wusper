@@ -7,6 +7,7 @@ import {
   Code2,
   Download,
   GitBranch,
+  History,
   Maximize2,
   Play,
   Plus,
@@ -14,6 +15,7 @@ import {
   RotateCcw,
   Save,
   Search,
+  ShieldCheck,
   Square,
   Terminal,
   Trash2,
@@ -25,10 +27,19 @@ import {
   BLOCK_DEFINITIONS,
   BlockDefinition,
   BlockNode,
+  ModuleAst,
   ProjectAst,
   createStarterAst,
   transpileAstToJs
 } from '../lib/engine';
+import {
+  BlockExtensionManifest,
+  CURATED_EXTENSIONS,
+  PERMISSION_LABELS,
+  loadInstalledExtensions,
+  saveInstalledExtensions,
+  validateExtensionManifest
+} from '../lib/extensions';
 import { LocalProject, getGuestProjectBySlug, saveGuestProject } from '../lib/guestDb';
 import { exportStandaloneHtml } from '../lib/exportHtml';
 
@@ -39,13 +50,19 @@ interface ConsoleEntry {
   ts: string;
 }
 
+interface CommitItem {
+  id: string;
+  message: string;
+  block_count: number;
+  created_at: number;
+}
+
 interface EditorPageProps {
   user: UserProfile | null;
 }
 
 const SANDBOX_URL = 'https://sandbox.wusper.com';
 
-// Accurate height calculation per block so auto-layout and new blocks NEVER overlap or leave uneven gaps
 function estimateBlockHeight(node: BlockNode): number {
   const inputCount = Object.keys(node.inputs || {}).length;
   if (inputCount === 0) return 44;
@@ -62,10 +79,21 @@ export function EditorPage({ user }: EditorPageProps) {
   const [projectTitle, setProjectTitle] = useState(projectSlug || 'demo');
   const [guestProject, setGuestProject] = useState<LocalProject | null>(null);
   const [ast, setAst] = useState<ProjectAst>(() => createStarterAst(projectSlug || 'demo'));
+  const [activeModuleId, setActiveModuleId] = useState<string>('mod_main');
+
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [blockSearch, setBlockSearch] = useState('');
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [showExtModal, setShowExtModal] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [commits, setCommits] = useState<CommitItem[]>([]);
+  const [commitMsg, setCommitMsg] = useState('');
+
+  const [extensions, setExtensions] = useState<BlockExtensionManifest[]>(() => loadInstalledExtensions());
+  const [pendingExt, setPendingExt] = useState<BlockExtensionManifest | null>(null);
+  const [extJsonInput, setExtJsonInput] = useState('');
+  const [extError, setExtError] = useState('');
+
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
   const [running, setRunning] = useState(false);
   const [sandboxReady, setSandboxReady] = useState(false);
@@ -86,7 +114,10 @@ export function EditorPage({ user }: EditorPageProps) {
         .getSnapshot(projectSlug, branch)
         .then((res) => {
           if (res.projectName) setProjectTitle(res.projectName);
-          if (res.ast) setAst(res.ast);
+          if (res.ast) {
+            setAst(res.ast);
+            setActiveModuleId(res.ast.modules[0]?.id || 'mod_main');
+          }
         })
         .catch(() => {});
       return;
@@ -97,7 +128,10 @@ export function EditorPage({ user }: EditorPageProps) {
         setGuestProject(found);
         setProjectTitle(found.name);
         const branchAst = found.branches[branch] || found.branches[found.defaultBranch];
-        if (branchAst) setAst(branchAst);
+        if (branchAst) {
+          setAst(branchAst);
+          setActiveModuleId(branchAst.modules[0]?.id || 'mod_main');
+        }
       }
     });
   }, [projectSlug, branch, user, readOnly]);
@@ -142,7 +176,28 @@ export function EditorPage({ user }: EditorPageProps) {
     return () => window.removeEventListener('message', handler);
   }, []);
 
-  const compiledJs = useMemo(() => transpileAstToJs(ast), [ast]);
+  const allDefinitions: BlockDefinition[] = useMemo(() => {
+    const extBlocks: BlockDefinition[] = extensions.flatMap((ext) =>
+      ext.blocks.map((b) => ({
+        type: b.type,
+        category: b.category,
+        label: b.label,
+        shape: b.shape,
+        accentColor: b.accentColor,
+        defaultInputs: b.slots
+          ? Object.fromEntries(
+              b.slots.map((s) => [s.name, { kind: s.kind === 'field' ? 'field' : 'literal', value: s.defaultValue ?? '' }])
+            )
+          : undefined
+      }))
+    );
+    return [...BLOCK_DEFINITIONS, ...extBlocks];
+  }, [extensions]);
+
+  const activeModule: ModuleAst =
+    ast.modules.find((m) => m.id === activeModuleId) || ast.modules[0] || { id: 'mod_main', name: 'main', nodes: {} };
+
+  const compiledJs = useMemo(() => transpileAstToJs(ast, extensions), [ast, extensions]);
 
   const persistAst = (nextAst: ProjectAst) => {
     setAst(nextAst);
@@ -168,6 +223,76 @@ export function EditorPage({ user }: EditorPageProps) {
     }, 500);
   };
 
+  const updateActiveModuleNodes = (nextNodes: Record<string, BlockNode>) => {
+    const nextModules = ast.modules.map((m) => (m.id === activeModule.id ? { ...m, nodes: nextNodes } : m));
+    persistAst({ ...ast, modules: nextModules });
+  };
+
+  const handleAddModule = () => {
+    if (readOnly) return;
+    const idx = ast.modules.length + 1;
+    const newMod: ModuleAst = { id: `mod_${Date.now().toString(36)}`, name: `module_${idx}`, nodes: {} };
+    persistAst({ ...ast, modules: [...ast.modules, newMod] });
+    setActiveModuleId(newMod.id);
+  };
+
+  const handleDeleteModule = (modId: string) => {
+    if (readOnly || ast.modules.length <= 1) return;
+    const next = ast.modules.filter((m) => m.id !== modId);
+    persistAst({ ...ast, modules: next });
+    if (activeModuleId === modId) setActiveModuleId(next[0].id);
+  };
+
+  const openHistory = async () => {
+    setShowHistoryModal(true);
+    if (user && projectSlug) {
+      const res = await fetch(
+        `/api/projects/${encodeURIComponent(projectSlug)}/branches/${encodeURIComponent(branch)}/commits`,
+        { credentials: 'include' }
+      )
+        .then((r) => (r.ok ? r.json() : { commits: [] }))
+        .catch(() => ({ commits: [] }));
+      setCommits(res.commits || []);
+    }
+  };
+
+  const handleManualCommit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !projectSlug) return;
+    await api.saveSnapshot(projectSlug, branch, ast, commitMsg.trim() || '手動快照');
+    setCommitMsg('');
+    await openHistory();
+  };
+
+  const handleRestoreCommit = async (commitId: string) => {
+    if (!user || !projectSlug) return;
+    const res = await fetch(
+      `/api/projects/${encodeURIComponent(projectSlug)}/commits/${encodeURIComponent(commitId)}`,
+      { credentials: 'include' }
+    ).then((r) => (r.ok ? r.json() : null));
+    if (res?.ast) {
+      persistAst(res.ast);
+      setActiveModuleId(res.ast.modules[0]?.id || 'mod_main');
+      setShowHistoryModal(false);
+    }
+  };
+
+  const confirmInstallExtension = () => {
+    if (!pendingExt) return;
+    const next = [...extensions.filter((e) => e.id !== pendingExt.id), pendingExt];
+    setExtensions(next);
+    saveInstalledExtensions(next);
+    setPendingExt(null);
+    setExtJsonInput('');
+    setShowExtModal(false);
+  };
+
+  const removeExtension = (id: string) => {
+    const next = extensions.filter((e) => e.id !== id);
+    setExtensions(next);
+    saveInstalledExtensions(next);
+  };
+
   const handleRun = () => {
     setLogs([]);
     setErrorBlockId(null);
@@ -182,8 +307,7 @@ export function EditorPage({ user }: EditorPageProps) {
 
   const addBlock = (def: BlockDefinition) => {
     if (readOnly) return;
-    const mod = ast.modules[0];
-    const existing = Object.values(mod.nodes);
+    const existing = Object.values(activeModule.nodes);
     const nextY = existing.reduce((maxBottom, n) => {
       const bottom = n.pos.y + estimateBlockHeight(n) + BLOCK_VERTICAL_GAP;
       return Math.max(maxBottom, bottom);
@@ -197,28 +321,23 @@ export function EditorPage({ user }: EditorPageProps) {
       inputs: def.defaultInputs ? JSON.parse(JSON.stringify(def.defaultInputs)) : undefined,
       next: null
     };
-    persistAst({
-      ...ast,
-      modules: [{ ...mod, nodes: { ...mod.nodes, [id]: newNode } }]
-    });
+    updateActiveModuleNodes({ ...activeModule.nodes, [id]: newNode });
   };
 
   const autoOrganize = () => {
-    const mod = ast.modules[0];
-    const sorted = Object.values(mod.nodes).sort((a, b) => a.pos.y - b.pos.y);
+    const sorted = Object.values(activeModule.nodes).sort((a, b) => a.pos.y - b.pos.y);
     const organized: Record<string, BlockNode> = {};
     let cursorY = 56;
     for (const n of sorted) {
       organized[n.id] = { ...n, pos: { x: 64, y: cursorY } };
       cursorY += estimateBlockHeight(n) + BLOCK_VERTICAL_GAP;
     }
-    persistAst({ ...ast, modules: [{ ...mod, nodes: organized }] });
+    updateActiveModuleNodes(organized);
   };
 
   const updateInput = (nodeId: string, key: string, value: string) => {
     if (readOnly) return;
-    const mod = ast.modules[0];
-    const node = mod.nodes[nodeId];
+    const node = activeModule.nodes[nodeId];
     if (!node) return;
     const nextNode: BlockNode = {
       ...node,
@@ -227,21 +346,14 @@ export function EditorPage({ user }: EditorPageProps) {
         [key]: { kind: node.inputs?.[key]?.kind || 'literal', value }
       }
     };
-    persistAst({
-      ...ast,
-      modules: [{ ...mod, nodes: { ...mod.nodes, [nodeId]: nextNode } }]
-    });
+    updateActiveModuleNodes({ ...activeModule.nodes, [nodeId]: nextNode });
   };
 
   const deleteBlock = (nodeId: string) => {
     if (readOnly) return;
-    const mod = ast.modules[0];
-    const nextNodes = { ...mod.nodes };
+    const nextNodes = { ...activeModule.nodes };
     delete nextNodes[nodeId];
-    persistAst({
-      ...ast,
-      modules: [{ ...mod, nodes: nextNodes }]
-    });
+    updateActiveModuleNodes(nextNodes);
   };
 
   const handlePointerDown = (e: React.PointerEvent, node: BlockNode) => {
@@ -260,13 +372,12 @@ export function EditorPage({ user }: EditorPageProps) {
     const rect = canvasRef.current.getBoundingClientRect();
     const x = Math.max(16, Math.round((e.clientX - rect.left - dragOffsetRef.current.dx) / 11) * 11);
     const y = Math.max(16, Math.round((e.clientY - rect.top - dragOffsetRef.current.dy) / 11) * 11);
-    const mod = ast.modules[0];
-    const node = mod.nodes[draggingId];
+    const node = activeModule.nodes[draggingId];
     if (!node) return;
-    setAst({
-      ...ast,
-      modules: [{ ...mod, nodes: { ...mod.nodes, [draggingId]: { ...node, pos: { x, y } } } }]
-    });
+    const nextModules = ast.modules.map((m) =>
+      m.id === activeModule.id ? { ...m, nodes: { ...m.nodes, [draggingId]: { ...node, pos: { x, y } } } } : m
+    );
+    setAst({ ...ast, modules: nextModules });
   };
 
   const handlePointerUp = () => {
@@ -276,13 +387,13 @@ export function EditorPage({ user }: EditorPageProps) {
     }
   };
 
-  const visibleDefs = BLOCK_DEFINITIONS.filter((d) => {
+  const visibleDefs = allDefinitions.filter((d) => {
     const catOk = selectedCategory === 'all' || d.category === selectedCategory;
     const qOk = !blockSearch.trim() || d.label.toLowerCase().includes(blockSearch.toLowerCase()) || d.type.includes(blockSearch.toLowerCase());
     return catOk && qOk;
   });
 
-  const nodes = Object.values(ast.modules[0]?.nodes || {});
+  const nodes = Object.values(activeModule.nodes || {});
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 63px)' }}>
@@ -327,7 +438,21 @@ export function EditorPage({ user }: EditorPageProps) {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={() => exportStandaloneHtml(projectTitle, compiledJs)} title="匯出獨立可執行 HTML"><Download size={14} strokeWidth={1.75} /><span className="hide-mobile">匯出 HTML</span></button>
+          {user && !readOnly && (
+            <button type="button" className="btn btn-sm" onClick={openHistory}>
+              <History size={14} strokeWidth={1.75} />
+              <span className="hide-mobile">快照</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => exportStandaloneHtml(projectTitle, compiledJs)}
+            title="匯出獨立可執行 HTML"
+          >
+            <Download size={14} strokeWidth={1.75} />
+            <span className="hide-mobile">匯出 HTML</span>
+          </button>
           <button type="button" className="btn btn-sm" onClick={() => setShowCodeModal(true)}>
             <Code2 size={14} strokeWidth={1.75} />
             <span className="hide-mobile">程式碼</span>
@@ -430,103 +555,162 @@ export function EditorPage({ user }: EditorPageProps) {
           <div style={{ padding: 12, borderTop: '1px solid var(--border)' }}>
             <button type="button" className="btn btn-sm" style={{ width: '100%' }} onClick={() => setShowExtModal(true)}>
               <Puzzle size={14} strokeWidth={1.75} />
-              擴充積木庫
+              擴充積木庫 ({extensions.length})
             </button>
           </div>
         </aside>
 
-        {/* Center: Pegboard Canvas */}
-        <section
-          ref={canvasRef}
-          className="pegboard-grid"
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          style={{
-            position: 'relative',
-            overflow: 'auto',
-            userSelect: 'none'
-          }}
-        >
-          <div style={{ position: 'sticky', top: 12, left: 12, zIndex: 5, display: 'inline-flex', gap: 8, padding: '0 12px' }}>
-            <span className="pill">
-              <Blocks size={12} strokeWidth={1.75} />
-              main ({nodes.length})
-            </span>
-            <button type="button" className="btn btn-sm" onClick={autoOrganize}>
+        {/* Center: Multi-Module Tabs + Pegboard Canvas */}
+        <section style={{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+          {/* Multi-Module Tab Bar */}
+          <div
+            style={{
+              padding: '6px 12px',
+              borderBottom: '1px solid var(--border)',
+              background: 'var(--bg-surface)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflowX: 'auto' }}>
+              {ast.modules.map((m) => (
+                <div
+                  key={m.id}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '4px 10px',
+                    borderRadius: 9999,
+                    fontSize: 12,
+                    fontWeight: 550,
+                    cursor: 'pointer',
+                    background: m.id === activeModule.id ? 'var(--accent)' : 'var(--bg-elevated)',
+                    color: m.id === activeModule.id ? 'var(--accent-fg)' : 'var(--text-primary)',
+                    border: '1px solid var(--border)'
+                  }}
+                  onClick={() => setActiveModuleId(m.id)}
+                >
+                  <Blocks size={12} strokeWidth={1.75} />
+                  <span>{m.name}</span>
+                  {!readOnly && m.name !== 'main' && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteModule(m.id);
+                      }}
+                      style={{ border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {!readOnly && (
+                <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '4px 8px', fontSize: 12 }} onClick={handleAddModule}>
+                  <Plus size={13} />
+                  模組
+                </button>
+              )}
+            </div>
+
+            <button type="button" className="btn btn-sm" style={{ padding: '4px 10px', fontSize: 12 }} onClick={autoOrganize}>
               <RotateCcw size={12} strokeWidth={1.75} />
               整理排版
             </button>
           </div>
 
-          <div style={{ position: 'relative', minHeight: 820, minWidth: 680 }}>
-            {nodes.map((node) => {
-              const def = BLOCK_DEFINITIONS.find((d) => d.type === node.type);
-              const isHat = def?.shape === 'hat';
-              const entries = Object.entries(node.inputs || {});
-              return (
-                <div
-                  key={node.id}
-                  onPointerDown={(e) => handlePointerDown(e, node)}
-                  style={{
-                    position: 'absolute',
-                    left: node.pos.x,
-                    top: node.pos.y,
-                    width: 340,
-                    padding: '10px 14px',
-                    borderRadius: isHat ? '20px 20px 12px 12px' : 14,
-                    background: isHat ? 'var(--accent)' : 'var(--bg-elevated)',
-                    color: isHat ? 'var(--accent-fg)' : 'var(--text-primary)',
-                    border: `1px solid ${errorBlockId === node.id ? 'var(--danger)' : draggingId === node.id ? 'var(--text-primary)' : 'var(--border-strong)'}`,
-                    borderLeft: isHat ? undefined : `4px solid ${def?.accentColor || 'var(--text-primary)'}`,
-                    boxShadow: draggingId === node.id ? 'var(--shadow-md)' : 'var(--shadow-sm)',
-                    cursor: readOnly ? 'default' : 'grab',
-                    transition: draggingId === node.id ? 'none' : 'box-shadow 0.2s var(--spring)',
-                    zIndex: draggingId === node.id ? 20 : 1
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, height: 22 }}>
-                    <span style={{ fontSize: 13, fontWeight: 650 }}>{def?.label || node.type}</span>
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={() => deleteBlock(node.id)}
-                        style={{
-                          border: 'none',
-                          background: 'transparent',
-                          color: isHat ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                          cursor: 'pointer',
-                          padding: 2,
-                          display: 'inline-flex',
-                          alignItems: 'center'
-                        }}
-                        title="刪除積木"
-                      >
-                        <Trash2 size={13} strokeWidth={1.75} />
-                      </button>
+          <div
+            ref={canvasRef}
+            className="pegboard-grid"
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            style={{
+              flex: 1,
+              position: 'relative',
+              overflow: 'auto',
+              userSelect: 'none'
+            }}
+          >
+            <div style={{ position: 'relative', minHeight: 820, minWidth: 680 }}>
+              {nodes.map((node) => {
+                const def = allDefinitions.find((d) => d.type === node.type);
+                const isHat = def?.shape === 'hat';
+                const entries = Object.entries(node.inputs || {});
+                return (
+                  <div
+                    key={node.id}
+                    onPointerDown={(e) => handlePointerDown(e, node)}
+                    style={{
+                      position: 'absolute',
+                      left: node.pos.x,
+                      top: node.pos.y,
+                      width: 340,
+                      padding: '10px 14px',
+                      borderRadius: isHat ? '20px 20px 12px 12px' : 14,
+                      background: isHat ? 'var(--accent)' : 'var(--bg-elevated)',
+                      color: isHat ? 'var(--accent-fg)' : 'var(--text-primary)',
+                      border: `1px solid ${
+                        errorBlockId === node.id
+                          ? 'var(--danger)'
+                          : draggingId === node.id
+                          ? 'var(--text-primary)'
+                          : 'var(--border-strong)'
+                      }`,
+                      borderLeft: isHat ? undefined : `4px solid ${def?.accentColor || 'var(--text-primary)'}`,
+                      boxShadow: draggingId === node.id ? 'var(--shadow-md)' : 'var(--shadow-sm)',
+                      cursor: readOnly ? 'default' : 'grab',
+                      transition: draggingId === node.id ? 'none' : 'box-shadow 0.2s var(--spring)',
+                      zIndex: draggingId === node.id ? 20 : 1
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, height: 22 }}>
+                      <span style={{ fontSize: 13, fontWeight: 650 }}>{def?.label || node.type}</span>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => deleteBlock(node.id)}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            color: isHat ? 'var(--accent-fg)' : 'var(--text-secondary)',
+                            cursor: 'pointer',
+                            padding: 2,
+                            display: 'inline-flex',
+                            alignItems: 'center'
+                          }}
+                          title="刪除積木"
+                        >
+                          <Trash2 size={13} strokeWidth={1.75} />
+                        </button>
+                      )}
+                    </div>
+
+                    {entries.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                        {entries.map(([key, inp]) => (
+                          <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, height: 28 }}>
+                            <span style={{ fontSize: 11, color: 'var(--text-secondary)', width: 56, flexShrink: 0, fontFamily: 'monospace' }}>
+                              {key}
+                            </span>
+                            <input
+                              className="input"
+                              style={{ padding: '4px 10px', fontSize: 12, borderRadius: 8, height: 28 }}
+                              value={inp.value ?? ''}
+                              disabled={readOnly}
+                              onChange={(e) => updateInput(node.id, key, e.target.value)}
+                            />
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
-
-                  {entries.length > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-                      {entries.map(([key, inp]) => (
-                        <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, height: 28 }}>
-                          <span style={{ fontSize: 11, color: 'var(--text-secondary)', width: 56, flexShrink: 0, fontFamily: 'monospace' }}>
-                            {key}
-                          </span>
-                          <input
-                            className="input"
-                            style={{ padding: '4px 10px', fontSize: 12, borderRadius: 8, height: 28 }}
-                            value={inp.value ?? ''}
-                            disabled={readOnly}
-                            onChange={(e) => updateInput(node.id, key, e.target.value)}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </section>
 
@@ -625,6 +809,65 @@ export function EditorPage({ user }: EditorPageProps) {
         </section>
       </div>
 
+      {/* Snapshot & Version History Modal */}
+      {showHistoryModal && (
+        <div className="modal-backdrop" onClick={() => setShowHistoryModal(false)}>
+          <div className="modal-panel" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <History size={16} /> 版本快照（{branch}）
+              </h3>
+              <button type="button" className="btn btn-icon btn-ghost" onClick={() => setShowHistoryModal(false)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleManualCommit} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+              <input
+                className="input"
+                placeholder="輸入快照說明（例如：完成首頁按鈕）"
+                value={commitMsg}
+                onChange={(e) => setCommitMsg(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary btn-sm">建立</button>
+            </form>
+
+            <div style={{ maxHeight: 280, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {commits.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>尚無快照紀錄</div>
+              ) : (
+                commits.map((cm) => (
+                  <div
+                    key={cm.id}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>{cm.message || 'Auto-save'}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                        {new Date(cm.created_at).toLocaleString()} · {cm.block_count} 個積木
+                      </div>
+                    </div>
+                    <button type="button" className="btn btn-sm" onClick={() => handleRestoreCommit(cm.id)}>
+                      還原
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Compiled Code Modal */}
       {showCodeModal && (
         <div className="modal-backdrop" onClick={() => setShowCodeModal(false)}>
           <div className="modal-panel" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
@@ -652,22 +895,101 @@ export function EditorPage({ user }: EditorPageProps) {
         </div>
       )}
 
+      {/* Extension Manager & Permission Review Modal */}
       {showExtModal && (
-        <div className="modal-backdrop" onClick={() => setShowExtModal(false)}>
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-backdrop" onClick={() => { setShowExtModal(false); setPendingExt(null); }}>
+          <div className="modal-panel" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Puzzle size={16} /> 匯入擴充積木
+                <Puzzle size={16} /> 擴充積木庫
               </h3>
-              <button type="button" className="btn btn-icon btn-ghost" onClick={() => setShowExtModal(false)}>
+              <button type="button" className="btn btn-icon btn-ghost" onClick={() => { setShowExtModal(false); setPendingExt(null); }}>
                 <X size={16} />
               </button>
             </div>
-            <input className="input" placeholder="輸入擴充套件連結..." style={{ marginBottom: 12 }} />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="btn" onClick={() => setShowExtModal(false)}>關閉</button>
-              <button type="button" className="btn btn-primary" onClick={() => setShowExtModal(false)}>載入</button>
-            </div>
+
+            {pendingExt ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className="pill" style={{ alignSelf: 'flex-start' }}>
+                  <ShieldCheck size={13} /> 權限審查
+                </div>
+                <div style={{ fontWeight: 650, fontSize: 15 }}>{pendingExt.name} (v{pendingExt.version})</div>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{pendingExt.description}</div>
+                <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)', fontSize: 13 }}>
+                  <div style={{ fontWeight: 600, marginBottom: 6 }}>此擴充請求以下能力：</div>
+                  {pendingExt.permissions.length === 0 ? (
+                    <div>無額外權限</div>
+                  ) : (
+                    pendingExt.permissions.map((perm) => <div key={perm}>• {PERMISSION_LABELS[perm] || perm}</div>)
+                  )}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button type="button" className="btn" onClick={() => setPendingExt(null)}>返回</button>
+                  <button type="button" className="btn btn-primary" onClick={confirmInstallExtension}>確認安裝</button>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {CURATED_EXTENSIONS.map((ext) => {
+                    const installed = extensions.some((e) => e.id === ext.id);
+                    return (
+                      <div
+                        key={ext.id}
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: 12,
+                          background: 'var(--bg-surface)',
+                          border: '1px solid var(--border)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 10
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 600 }}>{ext.name}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{ext.description}</div>
+                        </div>
+                        {installed ? (
+                          <button type="button" className="btn btn-sm" onClick={() => removeExtension(ext.id)}>移除</button>
+                        ) : (
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => setPendingExt(ext)}>安裝</button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>或貼上自訂擴充 JSON</div>
+                  <textarea
+                    className="input"
+                    rows={3}
+                    placeholder='{"id":"ext.custom","name":"我的擴充","permissions":["dom"],"blocks":[...]}'
+                    value={extJsonInput}
+                    onChange={(e) => { setExtJsonInput(e.target.value); setExtError(''); }}
+                  />
+                  {extError && <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 4 }}>{extError}</div>}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        try {
+                          const parsed = validateExtensionManifest(JSON.parse(extJsonInput));
+                          setPendingExt(parsed);
+                        } catch (err) {
+                          setExtError(err instanceof Error ? err.message : '格式錯誤');
+                        }
+                      }}
+                    >
+                      檢查並載入
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
