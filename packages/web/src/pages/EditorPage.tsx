@@ -94,8 +94,12 @@ export function EditorPage({ user }: EditorPageProps) {
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [publishResult, setPublishResult] = useState<{ demoUrl: string; consoleUrl: string } | null>(null);
+  const [pubNote, setPubNote] = useState('');
+  const [pubPasscode, setPubPasscode] = useState('');
+  const [pubCleanMode, setPubCleanMode] = useState(false);
+  const [publishResult, setPublishResult] = useState<{ version: number; demoUrl: string; consoleUrl: string } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [cmdQuery, setCmdQuery] = useState('');
   const [showExtModal, setShowExtModal] = useState(false);
@@ -412,8 +416,16 @@ export function EditorPage({ user }: EditorPageProps) {
     if (!projectSlug) return;
     setPublishing(true);
     try {
-      const res = await api.publish(projectSlug, branch, projectTitle, compiledJs);
-      setPublishResult({ demoUrl: res.demoUrl, consoleUrl: res.consoleUrl });
+      const res = await api.publish({
+        slug: projectSlug,
+        branch,
+        title: projectTitle,
+        compiledJs,
+        releaseNote: pubNote,
+        passcode: pubPasscode,
+        cleanMode: pubCleanMode
+      });
+      setPublishResult({ version: res.version, demoUrl: res.demoUrl, consoleUrl: res.consoleUrl });
     } catch (err) {
       setLogs((prev) => [
         ...prev,
@@ -422,6 +434,13 @@ export function EditorPage({ user }: EditorPageProps) {
     } finally {
       setPublishing(false);
     }
+  };
+
+  const handleUnpublish = async () => {
+    if (!projectSlug) return;
+    await api.unpublish(projectSlug, branch).catch(() => {});
+    setPublishResult(null);
+    setPublishModalOpen(false);
   };
 
   const handleRun = () => {
@@ -559,9 +578,9 @@ export function EditorPage({ user }: EditorPageProps) {
             <span className="hide-mobile">程式碼</span>
           </button>
           {!readOnly && (
-            <button type="button" className="btn btn-sm" disabled={publishing} onClick={handlePublish}>
+            <button type="button" className="btn btn-sm" onClick={() => setPublishModalOpen(true)}>
               <Rocket size={14} strokeWidth={1.75} />
-              <span>{publishing ? '發布中...' : '發布'}</span>
+              <span>發布</span>
             </button>
           )}
 
@@ -972,62 +991,103 @@ export function EditorPage({ user }: EditorPageProps) {
         </section>
       </div>
 
-                        {/* Publish Result Modal */}
-      {publishResult && (
-        <div className="modal-backdrop" onClick={() => setPublishResult(null)}>
+                        {/* Publish Settings & Result Modal */}
+      {publishModalOpen && (
+        <div className="modal-backdrop" onClick={() => setPublishModalOpen(false)}>
           <div className="modal-panel" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <h3 style={{ margin: 0, fontSize: 17, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Rocket size={17} /> 發布成功
+                <Rocket size={17} /> 發布至 Playground
               </h3>
-              <button type="button" className="btn btn-icon btn-ghost" onClick={() => setPublishResult(null)}><X size={16} /></button>
+              <button type="button" className="btn btn-icon btn-ghost" onClick={() => setPublishModalOpen(false)}><X size={16} /></button>
             </div>
-            <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-              專案已成功上線，所有訪客執行日誌、變數與網路請求都會即時回傳至專屬控制台。
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>線上展示網址</div>
-                <div style={{ fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all', marginBottom: 8 }}>{publishResult.demoUrl}</div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <a href={publishResult.demoUrl} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
-                    <ExternalLink size={13} /> 開啟展示頁
-                  </a>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(publishResult.demoUrl);
-                      setCopiedUrl('demo');
-                      setTimeout(() => setCopiedUrl(null), 1500);
-                    }}
-                  >
-                    <Copy size={13} /> {copiedUrl === 'demo' ? '已複製' : '複製網址'}
-                  </button>
-                </div>
-              </div>
 
-              <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>即時數據控制台</div>
-                <div style={{ fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all', marginBottom: 8 }}>{publishResult.consoleUrl}</div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <a href={publishResult.consoleUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
-                    <ExternalLink size={13} /> 開啟控制台
-                  </a>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(publishResult.consoleUrl);
-                      setCopiedUrl('console');
-                      setTimeout(() => setCopiedUrl(null), 1500);
-                    }}
-                  >
-                    <Copy size={13} /> {copiedUrl === 'console' ? '已複製' : '複製網址'}
-                  </button>
-                </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+              <input
+                className="input"
+                placeholder="版本備註（選填，例如：新增互動按鈕）"
+                value={pubNote}
+                onChange={(e) => setPubNote(e.target.value)}
+              />
+              <input
+                className="input"
+                type="password"
+                placeholder="存取密碼（留空代表公開存取）"
+                value={pubPasscode}
+                onChange={(e) => setPubPasscode(e.target.value)}
+              />
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                <input type="checkbox" checked={pubCleanMode} onChange={(e) => setPubCleanMode(e.target.checked)} />
+                潔淨模式（隱藏展示頁頂部導覽列，適合嵌入外部網站）
+              </label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <button type="button" className="btn btn-sm" onClick={handleUnpublish}>下架目前版本</button>
+                <button type="button" className="btn btn-primary btn-sm" disabled={publishing} onClick={handlePublish}>
+                  <Rocket size={13} /> {publishing ? '發布中...' : publishResult ? '發布新版本' : '立即發布'}
+                </button>
               </div>
             </div>
+
+            {publishResult && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+                <div className="pill" style={{ alignSelf: 'flex-start', color: 'var(--success)' }}>
+                  已上線 · 版本 v{publishResult.version}
+                </div>
+
+                <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>線上展示網址</div>
+                  <div style={{ fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all', marginBottom: 8 }}>{publishResult.demoUrl}</div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <a href={publishResult.demoUrl} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
+                      <ExternalLink size={13} /> 開啟展示頁
+                    </a>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(publishResult.demoUrl);
+                        setCopiedUrl('demo');
+                        setTimeout(() => setCopiedUrl(null), 1500);
+                      }}
+                    >
+                      <Copy size={13} /> {copiedUrl === 'demo' ? '已複製' : '複製網址'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(`<iframe src="${publishResult.demoUrl}?embed=1" width="100%" height="520" style="border:1px solid #e5e7eb;border-radius:16px;" allowfullscreen></iframe>`);
+                        setCopiedUrl('embed');
+                        setTimeout(() => setCopiedUrl(null), 1500);
+                      }}
+                    >
+                      <Code2 size={13} /> {copiedUrl === 'embed' ? '已複製內嵌碼' : '複製 iframe'}
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>即時數據與遠端控制台</div>
+                  <div style={{ fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all', marginBottom: 8 }}>{publishResult.consoleUrl}</div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <a href={publishResult.consoleUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
+                      <ExternalLink size={13} /> 開啟控制台
+                    </a>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(publishResult.consoleUrl);
+                        setCopiedUrl('console');
+                        setTimeout(() => setCopiedUrl(null), 1500);
+                      }}
+                    >
+                      <Copy size={13} /> {copiedUrl === 'console' ? '已複製' : '複製網址'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

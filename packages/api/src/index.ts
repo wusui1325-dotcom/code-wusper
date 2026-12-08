@@ -895,10 +895,24 @@ app.get('/api/projects/:slug/commits/:commitId', async (c) => {
 
 
 // Publish project branch to playground.wusper.com/demo/<username>/<slug>/<branch>
+// Supports versioning (v1..vN), optional passcode gate, clean/embed mode, unpublish & rollback
+async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 app.post('/api/publish', async (c) => {
   const user = await getSessionUser(c.req.raw, c.env);
   const body = await c.req
-    .json<{ slug?: string; branch?: string; title?: string; compiledJs?: string }>()
+    .json<{
+      slug?: string;
+      branch?: string;
+      title?: string;
+      compiledJs?: string;
+      releaseNote?: string;
+      passcode?: string;
+      cleanMode?: boolean;
+    }>()
     .catch(() => ({}));
 
   const slug = (body.slug || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '');
@@ -913,24 +927,75 @@ app.post('/api/publish', async (c) => {
   }
 
   const username = user ? user.username : 'guest';
-  const r2Key = `published/${username}/${slug}/${branch}.json`;
+  const relKey = `published:releases:${username}:${slug}:${branch}`;
+  const existingRelRaw = await c.env.KV.get(relKey);
+  const releases: Array<{ version: number; releaseNote: string; publishedAt: number; r2Key: string }> = existingRelRaw
+    ? JSON.parse(existingRelRaw)
+    : [];
+  const nextVersion = releases.length > 0 ? releases[0].version + 1 : 1;
+  const now = Date.now();
+  const passcodeHash = body.passcode && body.passcode.trim() ? await sha256Hex(body.passcode.trim()) : null;
+
   const bundle = {
     username,
     slug,
     branch,
     title: (body.title || slug).trim(),
     compiledJs,
-    publishedAt: Date.now()
+    version: nextVersion,
+    releaseNote: (body.releaseNote || '').trim(),
+    passcodeHash,
+    cleanMode: Boolean(body.cleanMode),
+    publishedAt: now
   };
 
-  await c.env.R2.put(r2Key, JSON.stringify(bundle), {
+  const liveKey = `published/${username}/${slug}/${branch}.json`;
+  const archiveKey = `published/${username}/${slug}/${branch}/v${nextVersion}.json`;
+  const payloadStr = JSON.stringify(bundle);
+
+  await Promise.all([
+    c.env.R2.put(liveKey, payloadStr, { httpMetadata: { contentType: 'application/json' } }),
+    c.env.R2.put(archiveKey, payloadStr, { httpMetadata: { contentType: 'application/json' } })
+  ]);
+
+  const updatedReleases = [
+    { version: nextVersion, releaseNote: bundle.releaseNote, publishedAt: now, r2Key: archiveKey },
+    ...releases
+  ].slice(0, 10);
+  await c.env.KV.put(relKey, JSON.stringify(updatedReleases));
+
+  const basePath = `${encodeURIComponent(username)}/${encodeURIComponent(slug)}/${encodeURIComponent(branch)}`;
+  const demoUrl = `https://playground.wusper.com/demo/${basePath}`;
+  const consoleUrl = `https://playground-console.wusper.com/demo/${basePath}`;
+
+  return c.json({ ok: true, username, slug, branch, version: nextVersion, demoUrl, consoleUrl, releases: updatedReleases });
+});
+
+app.delete('/api/publish/:slug/:branch', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  const username = user ? user.username : 'guest';
+  const slug = c.req.param('slug').toLowerCase();
+  const branch = c.req.param('branch').toLowerCase();
+  await c.env.R2.delete(`published/${username}/${slug}/${branch}.json`);
+  return c.json({ ok: true, unpublished: true });
+});
+
+app.post('/api/publish/:slug/:branch/rollback', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  const username = user ? user.username : 'guest';
+  const slug = c.req.param('slug').toLowerCase();
+  const branch = c.req.param('branch').toLowerCase();
+  const body = await c.req.json<{ version?: number }>().catch(() => ({}));
+  if (!body.version) return c.json({ error: 'MISSING_VERSION' }, 400);
+
+  const archiveKey = `published/${username}/${slug}/${branch}/v${body.version}.json`;
+  const obj = await c.env.R2.get(archiveKey);
+  if (!obj) return c.json({ error: 'VERSION_NOT_FOUND' }, 404);
+  const text = await obj.text();
+  await c.env.R2.put(`published/${username}/${slug}/${branch}.json`, text, {
     httpMetadata: { contentType: 'application/json' }
   });
-
-  const demoUrl = `https://playground.wusper.com/demo/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/${encodeURIComponent(branch)}`;
-  const consoleUrl = `https://playground-console.wusper.com/demo/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/${encodeURIComponent(branch)}`;
-
-  return c.json({ ok: true, username, slug, branch, demoUrl, consoleUrl });
+  return c.json({ ok: true, rolledBackTo: body.version });
 });
 
 export default {
