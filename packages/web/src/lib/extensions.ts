@@ -10,8 +10,10 @@ export interface BlockExtensionManifest {
   description: string;
   permissions: ExtensionPermission[];
   blocks: FullBlockDefinition[];
-  /** Optional runtime JS snippet keyed by block type: (inputs) => jsCode */
   templates?: Record<string, string>;
+  /** Isolated JS runtime injected only inside sandbox.wusper.com */
+  runtimeCode?: string;
+  sourceUrl?: string;
 }
 
 export const PERMISSION_LABELS: Record<ExtensionPermission, string> = {
@@ -94,6 +96,8 @@ export function validateExtensionManifest(raw: unknown): BlockExtensionManifest 
     description: String(m.description || ''),
     permissions: Array.isArray(m.permissions) ? (m.permissions as ExtensionPermission[]) : [],
     blocks: m.blocks,
-    templates: m.templates || {}
+    templates: m.templates || {},
+    runtimeCode: typeof m.runtimeCode === 'string' ? m.runtimeCode : undefined,
+    sourceUrl: typeof m.sourceUrl === 'string' ? m.sourceUrl : undefined
   };
 }

@@ -8,7 +8,13 @@ import {
   Download,
   GitBranch,
   History,
+  Link2,
   Maximize2,
+  Monitor,
+  Smartphone,
+  Tablet,
+  Upload,
+  Zap,
   Play,
   Plus,
   Puzzle,
@@ -39,10 +45,10 @@ import {
   PERMISSION_LABELS,
   loadInstalledExtensions,
   saveInstalledExtensions,
-  validateExtensionManifest
 } from '../lib/extensions';
 import { LocalProject, getGuestProjectBySlug, saveGuestProject } from '../lib/guestDb';
 import { exportStandaloneHtml } from '../lib/exportHtml';
+import { adaptJavaScriptToExtension, fetchAndAdaptExternalUrl } from '../lib/externalAdapter';
 
 interface ConsoleEntry {
   id: number;
@@ -93,7 +99,14 @@ export function EditorPage({ user }: EditorPageProps) {
 
   const [extensions, setExtensions] = useState<BlockExtensionManifest[]>(() => loadInstalledExtensions());
   const [pendingExt, setPendingExt] = useState<BlockExtensionManifest | null>(null);
+  const [extTab, setExtTab] = useState<'curated' | 'url' | 'code'>('curated');
+  const [extUrlInput, setExtUrlInput] = useState('');
+  const [extLoading, setExtLoading] = useState(false);
   const [extJsonInput, setExtJsonInput] = useState('');
+  const [viewportMode, setViewportMode] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [hotReload, setHotReload] = useState(false);
+  const [debugTab, setDebugTab] = useState<'console' | 'inspector'>('console');
+  const [inspectorState, setInspectorState] = useState<Record<string, string>>({});
   const [extError, setExtError] = useState('');
 
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
@@ -168,6 +181,8 @@ export function EditorPage({ user }: EditorPageProps) {
             ts: new Date().toLocaleTimeString()
           }
         ]);
+      } else if (msg.type === 'inspector') {
+        setInspectorState(msg.payload?.state || {});
       } else if (msg.type === 'status') {
         if (msg.payload?.state === 'stopped' || msg.payload?.state === 'completed' || msg.payload?.state === 'error') {
           setRunning(false);
@@ -200,6 +215,14 @@ export function EditorPage({ user }: EditorPageProps) {
     ast.modules.find((m) => m.id === activeModuleId) || ast.modules[0] || { id: 'mod_main', name: 'main', nodes: {} };
 
   const compiledJs = useMemo(() => transpileAstToJs(ast, extensions), [ast, extensions]);
+
+  useEffect(() => {
+    if (!hotReload || !sandboxReady) return;
+    const t = window.setTimeout(() => {
+      iframeRef.current?.contentWindow?.postMessage({ type: 'RUN', code: compiledJs }, SANDBOX_URL);
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [compiledJs, hotReload, sandboxReady]);
 
   const persistAst = (nextAst: ProjectAst) => {
     setAst(nextAst);
@@ -772,18 +795,45 @@ export function EditorPage({ user }: EditorPageProps) {
               />
               實時預覽
             </span>
-            <a href={SANDBOX_URL} target="_blank" rel="noreferrer" className="btn btn-icon btn-ghost" style={{ width: 28, height: 28 }}>
-              <Maximize2 size={13} strokeWidth={1.75} />
-            </a>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${hotReload ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ padding: '3px 8px', fontSize: 11 }}
+                onClick={() => setHotReload((h) => !h)}
+                title="積木變動 500ms 後自動熱重載"
+              >
+                <Zap size={11} /> 熱重載
+              </button>
+              <button type="button" className={`btn btn-icon btn-ghost ${viewportMode === 'desktop' ? 'pill' : ''}`} style={{ width: 26, height: 26, padding: 0 }} onClick={() => setViewportMode('desktop')} title="桌面比例">
+                <Monitor size={12} />
+              </button>
+              <button type="button" className={`btn btn-icon btn-ghost ${viewportMode === 'tablet' ? 'pill' : ''}`} style={{ width: 26, height: 26, padding: 0 }} onClick={() => setViewportMode('tablet')} title="平板比例">
+                <Tablet size={12} />
+              </button>
+              <button type="button" className={`btn btn-icon btn-ghost ${viewportMode === 'mobile' ? 'pill' : ''}`} style={{ width: 26, height: 26, padding: 0 }} onClick={() => setViewportMode('mobile')} title="手機比例">
+                <Smartphone size={12} />
+              </button>
+              <a href={SANDBOX_URL} target="_blank" rel="noreferrer" className="btn btn-icon btn-ghost" style={{ width: 26, height: 26, padding: 0 }} title="獨立視窗開啟">
+                <Maximize2 size={12} strokeWidth={1.75} />
+              </a>
+            </div>
           </div>
 
-          <div style={{ flex: 1, minHeight: 0, background: '#fff' }}>
+          <div style={{ flex: 1, minHeight: 0, background: 'var(--bg-surface)', display: 'flex', justifyContent: 'center', overflow: 'auto', padding: viewportMode === 'desktop' ? 0 : 10 }}>
             <iframe
               ref={iframeRef}
               title="Live Preview"
               src={SANDBOX_URL}
               sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock"
-              style={{ width: '100%', height: '100%', border: 'none' }}
+              style={{
+                width: viewportMode === 'mobile' ? 320 : viewportMode === 'tablet' ? 540 : '100%',
+                maxWidth: '100%',
+                height: '100%',
+                border: viewportMode === 'desktop' ? 'none' : '1px solid var(--border)',
+                borderRadius: viewportMode === 'desktop' ? 0 : 14,
+                background: '#fff'
+              }}
             />
           </div>
 
@@ -807,27 +857,42 @@ export function EditorPage({ user }: EditorPageProps) {
                 fontWeight: 600
               }}
             >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Terminal size={13} strokeWidth={1.75} />
-                除錯台 ({logs.length})
-              </span>
-              <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setLogs([])}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button type="button" className={`btn btn-sm ${debugTab === 'console' ? 'btn-primary' : 'btn-ghost'}`} style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setDebugTab('console')}>
+                  <Terminal size={11} /> 除錯台 ({logs.length})
+                </button>
+                <button type="button" className={`btn btn-sm ${debugTab === 'inspector' ? 'btn-primary' : 'btn-ghost'}`} style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setDebugTab('inspector')}>
+                  變數 ({Object.keys(inspectorState).length})
+                </button>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => { setLogs([]); setInspectorState({}); }}>
                 清除
               </button>
             </div>
             <div style={{ flex: 1, overflowY: 'auto', padding: 10, fontFamily: 'monospace', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {logs.length === 0 ? (
-                <span style={{ color: 'var(--text-secondary)' }}>點擊「執行」檢視輸出...</span>
+              {debugTab === 'console' ? (
+                logs.length === 0 ? (
+                  <span style={{ color: 'var(--text-secondary)' }}>點擊「執行」檢視輸出...</span>
+                ) : (
+                  logs.map((entry) => (
+                    <div
+                      key={entry.id}
+                      style={{
+                        color: entry.level === 'error' ? 'var(--danger)' : entry.level === 'info' ? 'var(--success)' : 'var(--text-primary)'
+                      }}
+                    >
+                      <span style={{ color: 'var(--text-secondary)', marginRight: 8 }}>[{entry.ts}]</span>
+                      {entry.text}
+                    </div>
+                  ))
+                )
+              ) : Object.keys(inspectorState).length === 0 ? (
+                <span style={{ color: 'var(--text-secondary)' }}>執行後此處將即時顯示變數狀態...</span>
               ) : (
-                logs.map((entry) => (
-                  <div
-                    key={entry.id}
-                    style={{
-                      color: entry.level === 'error' ? 'var(--danger)' : entry.level === 'info' ? 'var(--success)' : 'var(--text-primary)'
-                    }}
-                  >
-                    <span style={{ color: 'var(--text-secondary)', marginRight: 8 }}>[{entry.ts}]</span>
-                    {entry.text}
+                Object.entries(inspectorState).map(([k, v]) => (
+                  <div key={k} style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 3 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>{k}</span>
+                    <span>{v}</span>
                   </div>
                 ))
               )}
@@ -922,13 +987,13 @@ export function EditorPage({ user }: EditorPageProps) {
         </div>
       )}
 
-      {/* Extension Manager & Permission Review Modal */}
+      {/* Extension Manager & External Code-to-Block Adapter Modal */}
       {showExtModal && (
         <div className="modal-backdrop" onClick={() => { setShowExtModal(false); setPendingExt(null); }}>
-          <div className="modal-panel" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-panel" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Puzzle size={16} /> 擴充積木庫
+                <Puzzle size={16} /> 外部程式碼積木化與擴充庫
               </h3>
               <button type="button" className="btn btn-icon btn-ghost" onClick={() => { setShowExtModal(false); setPendingExt(null); }}>
                 <X size={16} />
@@ -938,83 +1003,160 @@ export function EditorPage({ user }: EditorPageProps) {
             {pendingExt ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div className="pill" style={{ alignSelf: 'flex-start' }}>
-                  <ShieldCheck size={13} /> 權限審查
+                  <ShieldCheck size={13} /> 權限與積木預覽審查
                 </div>
                 <div style={{ fontWeight: 650, fontSize: 15 }}>{pendingExt.name} (v{pendingExt.version})</div>
                 <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{pendingExt.description}</div>
+
+                <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)', fontSize: 12 }}>
+                  <div style={{ fontWeight: 600, marginBottom: 6 }}>將自動產生 {pendingExt.blocks.length} 個新積木：</div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {pendingExt.blocks.map((b) => (
+                      <span key={b.type} className="pill">{b.label}</span>
+                    ))}
+                  </div>
+                </div>
+
                 <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)', fontSize: 13 }}>
-                  <div style={{ fontWeight: 600, marginBottom: 6 }}>此擴充請求以下能力：</div>
+                  <div style={{ fontWeight: 600, marginBottom: 6 }}>自動掃描到的權限需求：</div>
                   {pendingExt.permissions.length === 0 ? (
-                    <div>無額外權限</div>
+                    <div>純運算（無外部權限）</div>
                   ) : (
                     pendingExt.permissions.map((perm) => <div key={perm}>• {PERMISSION_LABELS[perm] || perm}</div>)
                   )}
                 </div>
+
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                   <button type="button" className="btn" onClick={() => setPendingExt(null)}>返回</button>
-                  <button type="button" className="btn btn-primary" onClick={confirmInstallExtension}>確認安裝</button>
+                  <button type="button" className="btn btn-primary" onClick={confirmInstallExtension}>確認安裝至積木庫</button>
                 </div>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {CURATED_EXTENSIONS.map((ext) => {
-                    const installed = extensions.some((e) => e.id === ext.id);
-                    return (
-                      <div
-                        key={ext.id}
-                        style={{
-                          padding: '10px 12px',
-                          borderRadius: 12,
-                          background: 'var(--bg-surface)',
-                          border: '1px solid var(--border)',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 10
-                        }}
-                      >
-                        <div>
-                          <div style={{ fontSize: 13, fontWeight: 600 }}>{ext.name}</div>
-                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{ext.description}</div>
-                        </div>
-                        {installed ? (
-                          <button type="button" className="btn btn-sm" onClick={() => removeExtension(ext.id)}>移除</button>
-                        ) : (
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => setPendingExt(ext)}>安裝</button>
-                        )}
-                      </div>
-                    );
-                  })}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, padding: 4, borderRadius: 9999, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
+                  <button type="button" className={`btn btn-sm ${extTab === 'curated' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { setExtTab('curated'); setExtError(''); }}>
+                    精選套件
+                  </button>
+                  <button type="button" className={`btn btn-sm ${extTab === 'url' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { setExtTab('url'); setExtError(''); }}>
+                    <Link2 size={12} /> 網址匯入
+                  </button>
+                  <button type="button" className={`btn btn-sm ${extTab === 'code' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { setExtTab('code'); setExtError(''); }}>
+                    <Code2 size={12} /> JS 積木化
+                  </button>
                 </div>
 
-                <div>
-                  <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>或貼上自訂擴充 JSON</div>
-                  <textarea
-                    className="input"
-                    rows={3}
-                    placeholder='{"id":"ext.custom","name":"我的擴充","permissions":["dom"],"blocks":[...]}'
-                    value={extJsonInput}
-                    onChange={(e) => { setExtJsonInput(e.target.value); setExtError(''); }}
-                  />
-                  {extError && <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 4 }}>{extError}</div>}
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => {
-                        try {
-                          const parsed = validateExtensionManifest(JSON.parse(extJsonInput));
-                          setPendingExt(parsed);
-                        } catch (err) {
-                          setExtError(err instanceof Error ? err.message : '格式錯誤');
-                        }
-                      }}
-                    >
-                      檢查並載入
-                    </button>
+                {extTab === 'curated' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {CURATED_EXTENSIONS.map((ext) => {
+                      const installed = extensions.some((e) => e.id === ext.id);
+                      return (
+                        <div key={ext.id} style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                          <div>
+                            <div style={{ fontSize: 13, fontWeight: 600 }}>{ext.name}</div>
+                            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{ext.description}</div>
+                          </div>
+                          {installed ? (
+                            <button type="button" className="btn btn-sm" onClick={() => removeExtension(ext.id)}>移除</button>
+                          ) : (
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => setPendingExt(ext)}>安裝</button>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {extensions.filter((e) => !CURATED_EXTENSIONS.some((c) => c.id === e.id)).map((ext) => (
+                      <div key={ext.id} style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 600 }}>{ext.name}（已匯入）</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{ext.blocks.length} 個自訂積木</div>
+                        </div>
+                        <button type="button" className="btn btn-sm" onClick={() => removeExtension(ext.id)}>移除</button>
+                      </div>
+                    ))}
                   </div>
-                </div>
+                )}
+
+                {extTab === 'url' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                      輸入任意公開的 <code>.js</code> / <code>.mjs</code> / <code>.json</code> 連結，系統會自動解析匯出函式並轉為積木。
+                    </div>
+                    <input
+                      className="input"
+                      placeholder="https://raw.githubusercontent.com/.../my-blocks.js"
+                      value={extUrlInput}
+                      onChange={(e) => { setExtUrlInput(e.target.value); setExtError(''); }}
+                    />
+                    {extError && <div style={{ fontSize: 12, color: 'var(--danger)' }}>{extError}</div>}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={extLoading}
+                        onClick={async () => {
+                          setExtLoading(true);
+                          setExtError('');
+                          try {
+                            const adapted = await fetchAndAdaptExternalUrl(extUrlInput);
+                            setPendingExt(adapted);
+                          } catch (err) {
+                            setExtError(err instanceof Error ? err.message : '匯入失敗');
+                          } finally {
+                            setExtLoading(false);
+                          }
+                        }}
+                      >
+                        {extLoading ? '解析中...' : '擷取並自動積木化'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {extTab === 'code' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>貼上任意 JS 函式或上傳 .js 檔，自動轉為積木</span>
+                      <label className="btn btn-sm" style={{ cursor: 'pointer', padding: '4px 10px', fontSize: 11 }}>
+                        <Upload size={12} /> 上傳 .js/.json
+                        <input
+                          type="file"
+                          accept=".js,.mjs,.json"
+                          style={{ display: 'none' }}
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            setExtJsonInput(await f.text());
+                            setExtError('');
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <textarea
+                      className="input"
+                      rows={6}
+                      style={{ fontFamily: 'monospace', fontSize: 12 }}
+                      placeholder={"/** @label 打招呼 */\nexport function greet(name = \"World\") {\n  wb.print(\"Hello, \" + name);\n}"}
+                      value={extJsonInput}
+                      onChange={(e) => { setExtJsonInput(e.target.value); setExtError(''); }}
+                    />
+                    {extError && <div style={{ fontSize: 12, color: 'var(--danger)' }}>{extError}</div>}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                          try {
+                            const adapted = adaptJavaScriptToExtension(extJsonInput);
+                            setPendingExt(adapted);
+                          } catch (err) {
+                            setExtError(err instanceof Error ? err.message : '解析失敗');
+                          }
+                        }}
+                      >
+                        自動積木化並審查
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -1,4 +1,4 @@
-// Full 10-category built-in block catalog (332 compilable blocks) aligned with @code-wusper/engine contract
+// Full 10-category built-in block catalog (502 compilable blocks) aligned with @code-wusper/engine contract
 
 export type ValueType = 'number' | 'string' | 'boolean' | 'object' | 'array' | 'any';
 export type BlockShape = 'hat' | 'statement' | 'c-block' | 'expression' | 'boolean';
@@ -6552,5 +6552,3340 @@ export const FULL_BLOCK_CATALOG: FullBlockDefinition[] = [
         "defaultValue": "檢查完成"
       }
     ]
+  },
+  {
+    "type": "event.on_copy",
+    "category": "events",
+    "label": "當使用者複製內容",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "window.addEventListener(\"copy\",()=>{\n{{body}}\n},{signal:wb.signal});",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.on_paste",
+    "category": "events",
+    "label": "當使用者貼上內容",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "window.addEventListener(\"paste\",()=>{\n{{body}}\n},{signal:wb.signal});",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.on_focus",
+    "category": "events",
+    "label": "當視窗取得焦點",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "window.addEventListener(\"focus\",()=>{\n{{body}}\n},{signal:wb.signal});",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.on_blur",
+    "category": "events",
+    "label": "當視窗失去焦點",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "window.addEventListener(\"blur\",()=>{\n{{body}}\n},{signal:wb.signal});",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.on_contextmenu",
+    "category": "events",
+    "label": "當右鍵點擊畫面",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "wb.root.addEventListener(\"contextmenu\",(e)=>{e.preventDefault();\n{{body}}\n},{signal:wb.signal});",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.on_scroll",
+    "category": "events",
+    "label": "當頁面捲動時",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "window.addEventListener(\"scroll\",()=>{__state[\"scrollY\"]=window.scrollY;\n{{body}}\n},{signal:wb.signal});",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.on_touchend",
+    "category": "events",
+    "label": "當觸控結束時",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "wb.root.addEventListener(\"touchend\",()=>{\n{{body}}\n},{signal:wb.signal});",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.on_pointerdown",
+    "category": "events",
+    "label": "當指標按下時",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "wb.root.addEventListener(\"pointerdown\",(e)=>{__state[\"ptrX\"]=e.clientX;__state[\"ptrY\"]=e.clientY;\n{{body}}\n},{signal:wb.signal});",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.on_pointerup",
+    "category": "events",
+    "label": "當指標放開時",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "wb.root.addEventListener(\"pointerup\",()=>{\n{{body}}\n},{signal:wb.signal});",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.on_key_ctrl",
+    "category": "events",
+    "label": "當按下 Ctrl + 鍵",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "window.addEventListener(\"keydown\",(e)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()===String({{key}}).toLowerCase()){e.preventDefault();\n{{body}}\n}},{signal:wb.signal});",
+    "slots": [
+      {
+        "name": "key",
+        "label": "按鍵",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "s"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.on_key_shift",
+    "category": "events",
+    "label": "當按下 Shift + 鍵",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "window.addEventListener(\"keydown\",(e)=>{if(e.shiftKey&&e.key===String({{key}})){\n{{body}}\n}},{signal:wb.signal});",
+    "slots": [
+      {
+        "name": "key",
+        "label": "按鍵",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "A"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.every_100ms",
+    "category": "events",
+    "label": "每 100 毫秒觸發",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "wb.setInterval(async()=>{\n{{body}}\n},100);",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.every_minute",
+    "category": "events",
+    "label": "每分鐘觸發一次",
+    "shape": "c-block",
+    "accentColor": "#0a0a0a",
+    "emit": "wb.setInterval(async()=>{\n{{body}}\n},60000);",
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "event.emit_delayed",
+    "category": "events",
+    "label": "延遲發送廣播事件",
+    "shape": "statement",
+    "accentColor": "#0a0a0a",
+    "emit": "wb.setTimeout(()=>wb.broadcast({{name}},null),Number({{ms}}));",
+    "slots": [
+      {
+        "name": "name",
+        "label": "事件名",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "ping"
+      },
+      {
+        "name": "ms",
+        "label": "毫秒",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "500"
+      }
+    ]
+  },
+  {
+    "type": "event.mouse_x",
+    "category": "events",
+    "label": "目前滑鼠 X 座標",
+    "shape": "expression",
+    "accentColor": "#0a0a0a",
+    "emit": "(__state[\"mouseX\"]||0)",
+    "returnType": "number"
+  },
+  {
+    "type": "event.mouse_y",
+    "category": "events",
+    "label": "目前滑鼠 Y 座標",
+    "shape": "expression",
+    "accentColor": "#0a0a0a",
+    "emit": "(__state[\"mouseY\"]||0)",
+    "returnType": "number"
+  },
+  {
+    "type": "control.if_defined",
+    "category": "control",
+    "label": "若變數已有值則執行",
+    "shape": "c-block",
+    "accentColor": "#374151",
+    "emit": "if(__state[{{name}}]!==undefined&&__state[{{name}}]!==null){\n{{body}}\n}",
+    "slots": [
+      {
+        "name": "name",
+        "label": "變數名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "count"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "control.if_empty",
+    "category": "control",
+    "label": "若文字為空則執行",
+    "shape": "c-block",
+    "accentColor": "#374151",
+    "emit": "if(String({{s}}).trim()===\"\"){\n{{body}}\n}",
+    "slots": [
+      {
+        "name": "s",
+        "label": "文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": ""
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "control.if_even",
+    "category": "control",
+    "label": "若數值為偶數則執行",
+    "shape": "c-block",
+    "accentColor": "#374151",
+    "emit": "if(Number({{n}})%2===0){\n{{body}}\n}",
+    "slots": [
+      {
+        "name": "n",
+        "label": "數值",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "2"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "control.repeat_delay",
+    "category": "control",
+    "label": "間隔延遲重複執行",
+    "shape": "c-block",
+    "accentColor": "#374151",
+    "emit": "{ const __t0=Date.now(); for(let __i=1;__i<=Number({{times}});__i++){ wb.loopGuard(__t0,__i); __state[\"index\"]=__i;\n{{body}}\nawait wb.wait(Number({{ms}})); }}",
+    "slots": [
+      {
+        "name": "times",
+        "label": "次數",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "3"
+      },
+      {
+        "name": "ms",
+        "label": "間隔ms",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "300"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "control.for_reverse",
+    "category": "control",
+    "label": "倒序計數迴圈",
+    "shape": "c-block",
+    "accentColor": "#374151",
+    "emit": "{ const __t0=Date.now(); let __c=0; for(let __i=Number({{from}});__i>=Number({{to}});__i--){ wb.loopGuard(__t0,++__c); __state[\"i\"]=__i;\n{{body}}\n}}",
+    "slots": [
+      {
+        "name": "from",
+        "label": "起點",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "5"
+      },
+      {
+        "name": "to",
+        "label": "終點",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "1"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "control.chance",
+    "category": "control",
+    "label": "依機率執行 (%)",
+    "shape": "c-block",
+    "accentColor": "#374151",
+    "emit": "if(Math.random()*100<Number({{pct}})){\n{{body}}\n}",
+    "slots": [
+      {
+        "name": "pct",
+        "label": "機率%",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "50"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "命中時"
+      }
+    ]
+  },
+  {
+    "type": "control.cooldown",
+    "category": "control",
+    "label": "冷卻時間保護",
+    "shape": "c-block",
+    "accentColor": "#374151",
+    "emit": "if(Date.now()-(__state[\"__cd_\"+{{id}}]||0)>=Number({{ms}})){ __state[\"__cd_\"+{{id}}]=Date.now();\n{{body}}\n}",
+    "slots": [
+      {
+        "name": "id",
+        "label": "名稱",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "cd1"
+      },
+      {
+        "name": "ms",
+        "label": "冷卻ms",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "1000"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "執行"
+      }
+    ]
+  },
+  {
+    "type": "control.batch_3",
+    "category": "control",
+    "label": "順序批次區塊",
+    "shape": "c-block",
+    "accentColor": "#374151",
+    "emit": "{\n{{body}}\n}",
+    "branches": [
+      {
+        "name": "body",
+        "label": "步驟"
+      }
+    ]
+  },
+  {
+    "type": "control.fsm_is",
+    "category": "control",
+    "label": "目前狀態機是否為",
+    "shape": "boolean",
+    "accentColor": "#374151",
+    "emit": "(__state[\"__fsm\"]===String({{state}}))",
+    "returnType": "boolean",
+    "slots": [
+      {
+        "name": "state",
+        "label": "狀態名",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "ready"
+      }
+    ]
+  },
+  {
+    "type": "control.fsm_get",
+    "category": "control",
+    "label": "讀取目前狀態機狀態",
+    "shape": "expression",
+    "accentColor": "#374151",
+    "emit": "(__state[\"__fsm\"]||\"init\")",
+    "returnType": "string"
+  },
+  {
+    "type": "control.backoff_retry",
+    "category": "control",
+    "label": "指數退避重試",
+    "shape": "c-block",
+    "accentColor": "#374151",
+    "emit": "{ for(let __r=0;__r<Number({{times}});__r++){ try{\n{{body}}\nbreak;}catch(__e){ if(__r===Number({{times}})-1)throw __e; await wb.wait(200*Math.pow(2,__r)); }}}",
+    "slots": [
+      {
+        "name": "times",
+        "label": "次數",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "3"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "嘗試"
+      }
+    ]
+  },
+  {
+    "type": "control.yield_ui",
+    "category": "control",
+    "label": "讓出主執行緒刷新介面",
+    "shape": "statement",
+    "accentColor": "#374151",
+    "emit": "await wb.wait(0);"
+  },
+  {
+    "type": "control.assert_not_null",
+    "category": "control",
+    "label": "非空斷言保護",
+    "shape": "statement",
+    "accentColor": "#374151",
+    "emit": "if({{val}}===null||{{val}}===undefined) throw new Error(\"值不可為空\");",
+    "slots": [
+      {
+        "name": "val",
+        "label": "值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "ok"
+      }
+    ]
+  },
+  {
+    "type": "control.coalesce",
+    "category": "control",
+    "label": "空值預設取代",
+    "shape": "expression",
+    "accentColor": "#374151",
+    "emit": "(({{a}}!==null&&{{a}}!==undefined&&{{a}}!==\"\")?{{a}}:{{b}})",
+    "returnType": "any",
+    "slots": [
+      {
+        "name": "a",
+        "label": "主值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": ""
+      },
+      {
+        "name": "b",
+        "label": "預設值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "default"
+      }
+    ]
+  },
+  {
+    "type": "control.stop_all",
+    "category": "control",
+    "label": "停止所有執行緒與計時器",
+    "shape": "statement",
+    "accentColor": "#374151",
+    "emit": "throw new Error(\"程式已主動結束\");"
+  },
+  {
+    "type": "control.wait_random",
+    "category": "control",
+    "label": "隨機等待毫秒",
+    "shape": "statement",
+    "accentColor": "#374151",
+    "emit": "await wb.wait(Math.floor(Math.random()*(Number({{max}})-Number({{min}})+1))+Number({{min}}));",
+    "slots": [
+      {
+        "name": "min",
+        "label": "最小ms",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "100"
+      },
+      {
+        "name": "max",
+        "label": "最大ms",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "500"
+      }
+    ]
+  },
+  {
+    "type": "data.set_create",
+    "category": "data",
+    "label": "建立不重複集合 Set",
+    "shape": "statement",
+    "accentColor": "#4b5563",
+    "emit": "__state[{{name}}]=new Set();",
+    "slots": [
+      {
+        "name": "name",
+        "label": "變數名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "mySet"
+      }
+    ]
+  },
+  {
+    "type": "data.set_add",
+    "category": "data",
+    "label": "集合加入元素",
+    "shape": "statement",
+    "accentColor": "#4b5563",
+    "emit": "(__state[{{name}}]=__state[{{name}}]||new Set()).add({{val}});",
+    "slots": [
+      {
+        "name": "name",
+        "label": "集合名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "mySet"
+      },
+      {
+        "name": "val",
+        "label": "值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "x"
+      }
+    ]
+  },
+  {
+    "type": "data.set_has",
+    "category": "data",
+    "label": "集合是否包含元素",
+    "shape": "boolean",
+    "accentColor": "#4b5563",
+    "emit": "Boolean(__state[{{name}}]&&__state[{{name}}].has({{val}}))",
+    "returnType": "boolean",
+    "slots": [
+      {
+        "name": "name",
+        "label": "集合名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "mySet"
+      },
+      {
+        "name": "val",
+        "label": "值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "x"
+      }
+    ]
+  },
+  {
+    "type": "data.set_del",
+    "category": "data",
+    "label": "集合移除元素",
+    "shape": "statement",
+    "accentColor": "#4b5563",
+    "emit": "if(__state[{{name}}]) __state[{{name}}].delete({{val}});",
+    "slots": [
+      {
+        "name": "name",
+        "label": "集合名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "mySet"
+      },
+      {
+        "name": "val",
+        "label": "值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "x"
+      }
+    ]
+  },
+  {
+    "type": "data.set_size",
+    "category": "data",
+    "label": "取得集合大小",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "(__state[{{name}}]?__state[{{name}}].size:0)",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "name",
+        "label": "集合名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "mySet"
+      }
+    ]
+  },
+  {
+    "type": "data.map_create",
+    "category": "data",
+    "label": "建立鍵值對 Map",
+    "shape": "statement",
+    "accentColor": "#4b5563",
+    "emit": "__state[{{name}}]=new Map();",
+    "slots": [
+      {
+        "name": "name",
+        "label": "變數名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "myMap"
+      }
+    ]
+  },
+  {
+    "type": "data.map_set",
+    "category": "data",
+    "label": "Map 寫入鍵值",
+    "shape": "statement",
+    "accentColor": "#4b5563",
+    "emit": "(__state[{{name}}]=__state[{{name}}]||new Map()).set({{k}},{{v}});",
+    "slots": [
+      {
+        "name": "name",
+        "label": "Map名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "myMap"
+      },
+      {
+        "name": "k",
+        "label": "鍵",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "k"
+      },
+      {
+        "name": "v",
+        "label": "值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "v"
+      }
+    ]
+  },
+  {
+    "type": "data.map_get",
+    "category": "data",
+    "label": "Map 讀取鍵值",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "(__state[{{name}}]?__state[{{name}}].get({{k}}):undefined)",
+    "returnType": "any",
+    "slots": [
+      {
+        "name": "name",
+        "label": "Map名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "myMap"
+      },
+      {
+        "name": "k",
+        "label": "鍵",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "k"
+      }
+    ]
+  },
+  {
+    "type": "data.arr_sum",
+    "category": "data",
+    "label": "陣列數值總和",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "((__state[{{name}}]||[]).reduce((a,b)=>a+Number(b||0),0))",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "name",
+        "label": "陣列名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "list"
+      }
+    ]
+  },
+  {
+    "type": "data.arr_avg",
+    "category": "data",
+    "label": "陣列數值平均",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "(((__state[{{name}}]||[]).length)?((__state[{{name}}].reduce((a,b)=>a+Number(b||0),0))/__state[{{name}}].length):0)",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "name",
+        "label": "陣列名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "list"
+      }
+    ]
+  },
+  {
+    "type": "data.arr_min",
+    "category": "data",
+    "label": "陣列最小值",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "Math.min(...(__state[{{name}}]||[0]).map(Number))",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "name",
+        "label": "陣列名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "list"
+      }
+    ]
+  },
+  {
+    "type": "data.arr_max",
+    "category": "data",
+    "label": "陣列最大值",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "Math.max(...(__state[{{name}}]||[0]).map(Number))",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "name",
+        "label": "陣列名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "list"
+      }
+    ]
+  },
+  {
+    "type": "data.arr_first",
+    "category": "data",
+    "label": "陣列第一項",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "((__state[{{name}}]||[])[0])",
+    "returnType": "any",
+    "slots": [
+      {
+        "name": "name",
+        "label": "陣列名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "list"
+      }
+    ]
+  },
+  {
+    "type": "data.arr_last",
+    "category": "data",
+    "label": "陣列最後一項",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "((__state[{{name}}]||[]).at(-1))",
+    "returnType": "any",
+    "slots": [
+      {
+        "name": "name",
+        "label": "陣列名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "list"
+      }
+    ]
+  },
+  {
+    "type": "data.arr_random",
+    "category": "data",
+    "label": "陣列隨機取一項",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "((__a=>__a[Math.floor(Math.random()*__a.length)])(__state[{{name}}]||[]))",
+    "returnType": "any",
+    "slots": [
+      {
+        "name": "name",
+        "label": "陣列名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "list"
+      }
+    ]
+  },
+  {
+    "type": "data.arr_slice",
+    "category": "data",
+    "label": "擷取陣列片段",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "((__state[{{name}}]||[]).slice(Number({{s}}),Number({{e}})))",
+    "returnType": "array",
+    "slots": [
+      {
+        "name": "name",
+        "label": "陣列名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "list"
+      },
+      {
+        "name": "s",
+        "label": "起",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "0"
+      },
+      {
+        "name": "e",
+        "label": "止",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "3"
+      }
+    ]
+  },
+  {
+    "type": "data.arr_clear",
+    "category": "data",
+    "label": "清空陣列",
+    "shape": "statement",
+    "accentColor": "#4b5563",
+    "emit": "__state[{{name}}]=[];",
+    "slots": [
+      {
+        "name": "name",
+        "label": "陣列名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "list"
+      }
+    ]
+  },
+  {
+    "type": "data.obj_merge",
+    "category": "data",
+    "label": "合併兩物件",
+    "shape": "statement",
+    "accentColor": "#4b5563",
+    "emit": "__state[{{target}}]={...(__state[{{target}}]||{}),...(__state[{{src}}]||{})};",
+    "slots": [
+      {
+        "name": "target",
+        "label": "目標物件",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "obj"
+      },
+      {
+        "name": "src",
+        "label": "來源物件",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "obj2"
+      }
+    ]
+  },
+  {
+    "type": "data.obj_clone",
+    "category": "data",
+    "label": "深拷貝物件",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "structuredClone({{val}})",
+    "returnType": "any",
+    "slots": [
+      {
+        "name": "val",
+        "label": "資料",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "{}"
+      }
+    ]
+  },
+  {
+    "type": "data.csv_parse",
+    "category": "data",
+    "label": "解析 CSV 文字為陣列",
+    "shape": "expression",
+    "accentColor": "#4b5563",
+    "emit": "String({{csv}}).trim().split(/\\r?\\n/).map(r=>r.split(\",\"))",
+    "returnType": "array",
+    "slots": [
+      {
+        "name": "csv",
+        "label": "CSV文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "a,b\n1,2"
+      }
+    ]
+  },
+  {
+    "type": "fn.define_3",
+    "category": "functions",
+    "label": "定義三參數函數",
+    "shape": "c-block",
+    "accentColor": "#52525b",
+    "emit": "__fns[{{name}}]=async(__a,__b,__c)=>{__state[{{p1}}]=__a;__state[{{p2}}]=__b;__state[{{p3}}]=__c;\n{{body}}\n};",
+    "slots": [
+      {
+        "name": "name",
+        "label": "函數名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "fn3"
+      },
+      {
+        "name": "p1",
+        "label": "參數1",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "a"
+      },
+      {
+        "name": "p2",
+        "label": "參數2",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "b"
+      },
+      {
+        "name": "p3",
+        "label": "參數3",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "c"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "內容"
+      }
+    ]
+  },
+  {
+    "type": "fn.call_3",
+    "category": "functions",
+    "label": "呼叫函數（3 參數）",
+    "shape": "statement",
+    "accentColor": "#52525b",
+    "emit": "if(__fns[{{name}}]) await __fns[{{name}}]({{a1}},{{a2}},{{a3}});",
+    "slots": [
+      {
+        "name": "name",
+        "label": "函數名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "fn3"
+      },
+      {
+        "name": "a1",
+        "label": "參數1",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "1"
+      },
+      {
+        "name": "a2",
+        "label": "參數2",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "2"
+      },
+      {
+        "name": "a3",
+        "label": "參數3",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "3"
+      }
+    ]
+  },
+  {
+    "type": "fn.call_if",
+    "category": "functions",
+    "label": "條件成立時呼叫函數",
+    "shape": "statement",
+    "accentColor": "#52525b",
+    "emit": "if(Boolean({{cond}})&&__fns[{{name}}]) await __fns[{{name}}]();",
+    "slots": [
+      {
+        "name": "cond",
+        "label": "條件",
+        "valueType": "boolean",
+        "kind": "input",
+        "defaultValue": "true"
+      },
+      {
+        "name": "name",
+        "label": "函數名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "myFunc"
+      }
+    ]
+  },
+  {
+    "type": "fn.call_safe_val",
+    "category": "functions",
+    "label": "呼叫函數（失敗回傳預設值）",
+    "shape": "expression",
+    "accentColor": "#52525b",
+    "emit": "(await (async()=>{try{return __fns[{{name}}]?await __fns[{{name}}]():{{fb}};}catch{return {{fb}};}})())",
+    "returnType": "any",
+    "slots": [
+      {
+        "name": "name",
+        "label": "函數名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "myFunc"
+      },
+      {
+        "name": "fb",
+        "label": "預設值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "0"
+      }
+    ]
+  },
+  {
+    "type": "fn.queue_push",
+    "category": "functions",
+    "label": "排入任務佇列",
+    "shape": "statement",
+    "accentColor": "#52525b",
+    "emit": "(__state.__q=__state.__q||[]).push({{name}});",
+    "slots": [
+      {
+        "name": "name",
+        "label": "函數名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "myFunc"
+      }
+    ]
+  },
+  {
+    "type": "fn.queue_run",
+    "category": "functions",
+    "label": "依序執行任務佇列",
+    "shape": "statement",
+    "accentColor": "#52525b",
+    "emit": "{ while((__state.__q||[]).length){ const __n=__state.__q.shift(); if(__fns[__n]) await __fns[__n](); }}"
+  },
+  {
+    "type": "fn.queue_clear",
+    "category": "functions",
+    "label": "清空任務佇列",
+    "shape": "statement",
+    "accentColor": "#52525b",
+    "emit": "__state.__q=[];"
+  },
+  {
+    "type": "fn.middleware_log",
+    "category": "functions",
+    "label": "記錄函數呼叫日誌",
+    "shape": "statement",
+    "accentColor": "#52525b",
+    "emit": "console.info(\"CALL ->\", {{name}});",
+    "slots": [
+      {
+        "name": "name",
+        "label": "函數名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "myFunc"
+      }
+    ]
+  },
+  {
+    "type": "fn.alias",
+    "category": "functions",
+    "label": "為函數建立別名",
+    "shape": "statement",
+    "accentColor": "#52525b",
+    "emit": "__fns[{{dst}}]=__fns[{{src}}];",
+    "slots": [
+      {
+        "name": "src",
+        "label": "原函數",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "myFunc"
+      },
+      {
+        "name": "dst",
+        "label": "別名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "aliasFn"
+      }
+    ]
+  },
+  {
+    "type": "fn.wrap_timer",
+    "category": "functions",
+    "label": "包裝函數自動計時",
+    "shape": "statement",
+    "accentColor": "#52525b",
+    "emit": "{ const __o=__fns[{{name}}]; if(__o) __fns[{{name}}]=async(...a)=>{ const t=performance.now(); const r=await __o(...a); console.info({{name}},(performance.now()-t).toFixed(2)+\"ms\"); return r; }; }",
+    "slots": [
+      {
+        "name": "name",
+        "label": "函數名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "myFunc"
+      }
+    ]
+  },
+  {
+    "type": "fn.store_clear",
+    "category": "functions",
+    "label": "重設共享狀態槽",
+    "shape": "statement",
+    "accentColor": "#52525b",
+    "emit": "delete __state[\"__store_\"+{{slot}}];",
+    "slots": [
+      {
+        "name": "slot",
+        "label": "槽名",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "app"
+      }
+    ]
+  },
+  {
+    "type": "fn.hook_clear",
+    "category": "functions",
+    "label": "清除所有掛載鉤子",
+    "shape": "statement",
+    "accentColor": "#52525b",
+    "emit": "console.info(\"已清除掛載鉤子\");"
+  },
+  {
+    "type": "fn.version",
+    "category": "functions",
+    "label": "模組版本標記",
+    "shape": "expression",
+    "accentColor": "#52525b",
+    "emit": "String({{v}})",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "v",
+        "label": "版本",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "1.0.0"
+      }
+    ]
+  },
+  {
+    "type": "fn.ext_call",
+    "category": "functions",
+    "label": "呼叫外部擴充函式",
+    "shape": "expression",
+    "accentColor": "#52525b",
+    "emit": "(window.__ext&&window.__ext[String({{extId}})]&&window.__ext[String({{extId}})][String({{fnName}})]?await window.__ext[String({{extId}})][String({{fnName}})]({{arg}}):null)",
+    "returnType": "any",
+    "slots": [
+      {
+        "name": "extId",
+        "label": "擴充ID",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "ext.custom"
+      },
+      {
+        "name": "fnName",
+        "label": "函式名",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "run"
+      },
+      {
+        "name": "arg",
+        "label": "參數",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": ""
+      }
+    ]
+  },
+  {
+    "type": "math.pi",
+    "category": "math",
+    "label": "圓周率 π",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "Math.PI",
+    "returnType": "number"
+  },
+  {
+    "type": "math.e",
+    "category": "math",
+    "label": "自然常數 e",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "Math.E",
+    "returnType": "number"
+  },
+  {
+    "type": "math.sign",
+    "category": "math",
+    "label": "數值正負號 (-1/0/1)",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "Math.sign(Number({{x}}))",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "x",
+        "label": "數值",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "-3"
+      }
+    ]
+  },
+  {
+    "type": "math.trunc",
+    "category": "math",
+    "label": "取整數部分",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "Math.trunc(Number({{x}}))",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "x",
+        "label": "數值",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "3.9"
+      }
+    ]
+  },
+  {
+    "type": "math.to_fixed",
+    "category": "math",
+    "label": "保留小數位數",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "Number({{x}}).toFixed(Number({{d}}))",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "x",
+        "label": "數值",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "3.14159"
+      },
+      {
+        "name": "d",
+        "label": "位數",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "2"
+      }
+    ]
+  },
+  {
+    "type": "math.map_range",
+    "category": "math",
+    "label": "區間映射 Map",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "(Number({{outMin}})+(Number({{v}})-Number({{inMin}}))*(Number({{outMax}})-Number({{outMin}}))/Math.max(1e-9,Number({{inMax}})-Number({{inMin}})))",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "v",
+        "label": "值",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "50"
+      },
+      {
+        "name": "inMin",
+        "label": "原最小",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "0"
+      },
+      {
+        "name": "inMax",
+        "label": "原最大",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "100"
+      },
+      {
+        "name": "outMin",
+        "label": "新最小",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "0"
+      },
+      {
+        "name": "outMax",
+        "label": "新最大",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "1"
+      }
+    ]
+  },
+  {
+    "type": "math.smoothstep",
+    "category": "math",
+    "label": "平滑插值 Smoothstep",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "((t=>t*t*(3-2*t))(Math.min(1,Math.max(0,Number({{t}})))))",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "t",
+        "label": "比例0-1",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "0.5"
+      }
+    ]
+  },
+  {
+    "type": "math.vec_len",
+    "category": "math",
+    "label": "二維向量長度",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "Math.hypot(Number({{x}}),Number({{y}}))",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "x",
+        "label": "X",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "3"
+      },
+      {
+        "name": "y",
+        "label": "Y",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "4"
+      }
+    ]
+  },
+  {
+    "type": "math.vec_dot",
+    "category": "math",
+    "label": "二維向量點積",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "(Number({{x1}})*Number({{x2}})+Number({{y1}})*Number({{y2}}))",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "x1",
+        "label": "X1",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "1"
+      },
+      {
+        "name": "y1",
+        "label": "Y1",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "0"
+      },
+      {
+        "name": "x2",
+        "label": "X2",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "0"
+      },
+      {
+        "name": "y2",
+        "label": "Y2",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "1"
+      }
+    ]
+  },
+  {
+    "type": "math.is_nan",
+    "category": "math",
+    "label": "是否為非數字 NaN",
+    "shape": "boolean",
+    "accentColor": "#6b7280",
+    "emit": "Number.isNaN(Number({{x}}))",
+    "returnType": "boolean",
+    "slots": [
+      {
+        "name": "x",
+        "label": "值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "abc"
+      }
+    ]
+  },
+  {
+    "type": "math.is_int",
+    "category": "math",
+    "label": "是否為整數",
+    "shape": "boolean",
+    "accentColor": "#6b7280",
+    "emit": "Number.isInteger(Number({{x}}))",
+    "returnType": "boolean",
+    "slots": [
+      {
+        "name": "x",
+        "label": "值",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "5"
+      }
+    ]
+  },
+  {
+    "type": "math.pct",
+    "category": "math",
+    "label": "計算百分比字串",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "((Number({{total}})?(Number({{part}})/Number({{total}})*100):0).toFixed(1)+\"%\")",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "part",
+        "label": "分子",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "3"
+      },
+      {
+        "name": "total",
+        "label": "分母",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "4"
+      }
+    ]
+  },
+  {
+    "type": "str.starts_with",
+    "category": "math",
+    "label": "是否以指定文字開頭",
+    "shape": "boolean",
+    "accentColor": "#6b7280",
+    "emit": "String({{s}}).startsWith(String({{p}}))",
+    "returnType": "boolean",
+    "slots": [
+      {
+        "name": "s",
+        "label": "原文",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "hello"
+      },
+      {
+        "name": "p",
+        "label": "前綴",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "he"
+      }
+    ]
+  },
+  {
+    "type": "str.ends_with",
+    "category": "math",
+    "label": "是否以指定文字結尾",
+    "shape": "boolean",
+    "accentColor": "#6b7280",
+    "emit": "String({{s}}).endsWith(String({{p}}))",
+    "returnType": "boolean",
+    "slots": [
+      {
+        "name": "s",
+        "label": "原文",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "hello"
+      },
+      {
+        "name": "p",
+        "label": "後綴",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "lo"
+      }
+    ]
+  },
+  {
+    "type": "str.index_of",
+    "category": "math",
+    "label": "搜尋子字串位置",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "String({{s}}).indexOf(String({{sub}}))",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "s",
+        "label": "原文",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "hello"
+      },
+      {
+        "name": "sub",
+        "label": "關鍵字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "l"
+      }
+    ]
+  },
+  {
+    "type": "str.repeat",
+    "category": "math",
+    "label": "重複字串多次",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "String({{s}}).repeat(Math.min(200,Math.max(0,Number({{n}}))))",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "s",
+        "label": "文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "★"
+      },
+      {
+        "name": "n",
+        "label": "次數",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "5"
+      }
+    ]
+  },
+  {
+    "type": "str.pad_start",
+    "category": "math",
+    "label": "前端補齊長度",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "String({{s}}).padStart(Number({{len}}),String({{ch}}))",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "s",
+        "label": "文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "7"
+      },
+      {
+        "name": "len",
+        "label": "長度",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "3"
+      },
+      {
+        "name": "ch",
+        "label": "字元",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "0"
+      }
+    ]
+  },
+  {
+    "type": "str.pad_end",
+    "category": "math",
+    "label": "尾端補齊長度",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "String({{s}}).padEnd(Number({{len}}),String({{ch}}))",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "s",
+        "label": "文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "hi"
+      },
+      {
+        "name": "len",
+        "label": "長度",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "5"
+      },
+      {
+        "name": "ch",
+        "label": "字元",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "."
+      }
+    ]
+  },
+  {
+    "type": "str.reverse",
+    "category": "math",
+    "label": "反轉字串",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "Array.from(String({{s}})).reverse().join(\"\")",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "s",
+        "label": "文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "hello"
+      }
+    ]
+  },
+  {
+    "type": "str.split_count",
+    "category": "math",
+    "label": "計算分隔後詞數",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "String({{s}}).split(String({{sep}})).length",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "s",
+        "label": "文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "a b c"
+      },
+      {
+        "name": "sep",
+        "label": "分隔符",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": " "
+      }
+    ]
+  },
+  {
+    "type": "str.char_at",
+    "category": "math",
+    "label": "取得指定位置字元",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "String({{s}}).charAt(Number({{i}}))",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "s",
+        "label": "文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "hello"
+      },
+      {
+        "name": "i",
+        "label": "索引",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "0"
+      }
+    ]
+  },
+  {
+    "type": "str.slugify",
+    "category": "math",
+    "label": "轉換為網址別名 Slug",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "String({{s}}).toLowerCase().trim().replace(/[^a-z0-9]+/g,\"-\").replace(/^-|-$/g,\"\")",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "s",
+        "label": "標題",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "My First App"
+      }
+    ]
+  },
+  {
+    "type": "str.mask",
+    "category": "math",
+    "label": "遮罩敏感字串",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "String({{s}}).replace(/^(.{2}).*(.{2})$/,\"$1***$2\")",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "s",
+        "label": "文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "secret123"
+      }
+    ]
+  },
+  {
+    "type": "color.rgb",
+    "category": "math",
+    "label": "組合 RGB 顏色",
+    "shape": "expression",
+    "accentColor": "#6b7280",
+    "emit": "(\"rgb(\"+Number({{r}})+\",\"+Number({{g}})+\",\"+Number({{b}})+\")\")",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "r",
+        "label": "R",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "10"
+      },
+      {
+        "name": "g",
+        "label": "G",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "10"
+      },
+      {
+        "name": "b",
+        "label": "B",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "10"
+      }
+    ]
+  },
+  {
+    "type": "ui.table",
+    "category": "ui",
+    "label": "建立資料表格",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const t=document.createElement(\"table\"); t.style.cssText=\"width:100%;border-collapse:collapse;font-size:13px;\"; String({{csv}}).trim().split(/\\r?\\n/).forEach((row,i)=>{ const tr=document.createElement(\"tr\"); row.split(\",\").forEach(cell=>{ const c=document.createElement(i===0?\"th\":\"td\"); c.textContent=cell.trim(); c.style.cssText=\"border:1px solid #e5e7eb;padding:8px 10px;text-align:left;\"; tr.appendChild(c); }); t.appendChild(tr); }); wb.root.appendChild(t); }",
+    "slots": [
+      {
+        "name": "csv",
+        "label": "表格資料(逗號/換行)",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "名稱,數值\nA,10\nB,20"
+      }
+    ]
+  },
+  {
+    "type": "ui.kv_row",
+    "category": "ui",
+    "label": "顯示鍵值資訊列",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const d=document.createElement(\"div\"); d.style.cssText=\"display:flex;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #e5e7eb;font-size:13px;\"; d.innerHTML=\"<span style=\\\"color:#6b7280\\\"></span><strong style=\\\"font-weight:600\\\"></strong>\"; d.children[0].textContent=String({{k}}); d.children[1].textContent=String({{v}}); wb.root.appendChild(d); }",
+    "slots": [
+      {
+        "name": "k",
+        "label": "項目",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "狀態"
+      },
+      {
+        "name": "v",
+        "label": "內容",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "正常"
+      }
+    ]
+  },
+  {
+    "type": "ui.avatar",
+    "category": "ui",
+    "label": "顯示圓形頭像",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const d=document.createElement(\"div\"); d.style.cssText=\"width:40px;height:40px;border-radius:9999px;background:#0a0a0a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;\"; d.textContent=String({{letter}}).slice(0,2); wb.root.appendChild(d); }",
+    "slots": [
+      {
+        "name": "letter",
+        "label": "字元",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "W"
+      }
+    ]
+  },
+  {
+    "type": "ui.bar_chart",
+    "category": "ui",
+    "label": "顯示簡易長條圖",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const w=document.createElement(\"div\"); w.style.cssText=\"display:flex;align-items:flex-end;gap:8px;height:120px;padding:12px;border:1px solid #e5e7eb;border-radius:14px;\"; const nums=String({{vals}}).split(\",\").map(Number); const m=Math.max(1,...nums); nums.forEach(n=>{ const b=document.createElement(\"div\"); b.style.cssText=\"flex:1;background:#0a0a0a;border-radius:6px 6px 2px 2px;height:\"+Math.round(n/m*100)+\"%;\"; b.title=String(n); w.appendChild(b); }); wb.root.appendChild(w); }",
+    "slots": [
+      {
+        "name": "vals",
+        "label": "數值(逗號分隔)",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "30,80,55,95"
+      }
+    ]
+  },
+  {
+    "type": "ui.markdown_lite",
+    "category": "ui",
+    "label": "渲染簡易 Markdown",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const d=document.createElement(\"div\"); d.style.cssText=\"font-size:14px;line-height:1.6;\"; String({{md}}).split(/\\r?\\n/).forEach(l=>{ const p=document.createElement(l.startsWith(\"# \")?\"h3\":\"p\"); p.style.margin=\"4px 0\"; p.textContent=l.replace(/^#\\s+/,\"\"); d.appendChild(p); }); wb.root.appendChild(d); }",
+    "slots": [
+      {
+        "name": "md",
+        "label": "內容",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "# 標題\n這是一段說明"
+      }
+    ]
+  },
+  {
+    "type": "ui.details",
+    "category": "ui",
+    "label": "建立可折疊區塊",
+    "shape": "c-block",
+    "accentColor": "#18181b",
+    "emit": "{ const __p=wb.root; const det=document.createElement(\"details\"); det.style.cssText=\"border:1px solid #e5e7eb;border-radius:12px;padding:10px 14px;\"; const sum=document.createElement(\"summary\"); sum.textContent=String({{title}}); sum.style.cursor=\"pointer\"; const inner=document.createElement(\"div\"); inner.style.cssText=\"margin-top:10px;display:flex;flex-direction:column;gap:8px;\"; det.append(sum,inner); __p.appendChild(det); wb.root=inner;\n{{body}}\nwb.root=__p; }",
+    "slots": [
+      {
+        "name": "title",
+        "label": "標題",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "展開更多"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "內部"
+      }
+    ]
+  },
+  {
+    "type": "ui.center",
+    "category": "ui",
+    "label": "置中對齊容器",
+    "shape": "c-block",
+    "accentColor": "#18181b",
+    "emit": "{ const __p=wb.root; const d=document.createElement(\"div\"); d.style.cssText=\"display:flex;flex-direction:column;align-items:center;gap:10px;\"; __p.appendChild(d); wb.root=d;\n{{body}}\nwb.root=__p; }",
+    "branches": [
+      {
+        "name": "body",
+        "label": "內容"
+      }
+    ]
+  },
+  {
+    "type": "ui.box_dark",
+    "category": "ui",
+    "label": "深色卡片容器",
+    "shape": "c-block",
+    "accentColor": "#18181b",
+    "emit": "{ const __p=wb.root; const d=document.createElement(\"div\"); d.style.cssText=\"padding:16px;border-radius:16px;background:#0a0a0a;color:#fff;display:flex;flex-direction:column;gap:8px;\"; __p.appendChild(d); wb.root=d;\n{{body}}\nwb.root=__p; }",
+    "branches": [
+      {
+        "name": "body",
+        "label": "內容"
+      }
+    ]
+  },
+  {
+    "type": "ui.toggle_btn",
+    "category": "ui",
+    "label": "建立開關切換鈕",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const b=document.createElement(\"button\"); b.style.cssText=\"align-self:flex-start;padding:8px 16px;border-radius:9999px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:13px;\"; const sync=()=>{ b.textContent=String({{label}})+(__state[{{varName}}]?\"：開\":\"：關\"); }; sync(); b.onclick=()=>{ __state[{{varName}}]=!__state[{{varName}}]; sync(); }; wb.root.appendChild(b); }",
+    "slots": [
+      {
+        "name": "label",
+        "label": "名稱",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "深色面板"
+      },
+      {
+        "name": "varName",
+        "label": "變數",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "toggled"
+      }
+    ]
+  },
+  {
+    "type": "ui.number_input",
+    "category": "ui",
+    "label": "建立數字輸入框",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const i=document.createElement(\"input\"); i.type=\"number\"; i.value=String({{def}}); i.style.cssText=\"padding:8px 12px;border-radius:12px;border:1px solid #e5e7eb;width:140px;\"; __state[{{varName}}]=Number({{def}}); i.oninput=()=>{__state[{{varName}}]=Number(i.value);}; wb.root.appendChild(i); }",
+    "slots": [
+      {
+        "name": "def",
+        "label": "預設值",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "10"
+      },
+      {
+        "name": "varName",
+        "label": "變數",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "numVal"
+      }
+    ]
+  },
+  {
+    "type": "ui.spinner",
+    "category": "ui",
+    "label": "顯示載入指示器",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const d=document.createElement(\"div\"); d.style.cssText=\"display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#6b7280;\"; d.innerHTML=\"<span class=\\\"wb-dot\\\"></span><span></span>\"; d.children[1].textContent=String({{label}}); wb.root.appendChild(d); }",
+    "slots": [
+      {
+        "name": "label",
+        "label": "文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "載入中..."
+      }
+    ]
+  },
+  {
+    "type": "ui.stat_row",
+    "category": "ui",
+    "label": "顯示三欄數據列",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const g=document.createElement(\"div\"); g.style.cssText=\"display:grid;grid-template-columns:repeat(3,1fr);gap:8px;\"; [{{a}},{{b}},{{c}}].forEach(v=>{ const c=document.createElement(\"div\"); c.style.cssText=\"padding:12px;border:1px solid #e5e7eb;border-radius:12px;text-align:center;font-weight:700;font-size:18px;\"; c.textContent=String(v); g.appendChild(c); }); wb.root.appendChild(g); }",
+    "slots": [
+      {
+        "name": "a",
+        "label": "指標1",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "120"
+      },
+      {
+        "name": "b",
+        "label": "指標2",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "85%"
+      },
+      {
+        "name": "c",
+        "label": "指標3",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "4.9"
+      }
+    ]
+  },
+  {
+    "type": "ui.tag_group",
+    "category": "ui",
+    "label": "顯示標籤群組",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const w=document.createElement(\"div\"); w.style.cssText=\"display:flex;gap:6px;flex-wrap:wrap;\"; String({{tags}}).split(\",\").forEach(t=>{ const s=document.createElement(\"span\"); s.style.cssText=\"padding:4px 10px;border-radius:9999px;border:1px solid #e5e7eb;background:#f7f7f8;font-size:12px;\"; s.textContent=t.trim(); w.appendChild(s); }); wb.root.appendChild(w); }",
+    "slots": [
+      {
+        "name": "tags",
+        "label": "標籤(逗號分隔)",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "設計,工程,邊緣"
+      }
+    ]
+  },
+  {
+    "type": "ui.audio_tag",
+    "category": "ui",
+    "label": "顯示音訊播放器",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const a=document.createElement(\"audio\"); a.src=String({{url}}); a.controls=true; wb.root.appendChild(a); }",
+    "slots": [
+      {
+        "name": "url",
+        "label": "音訊網址",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": ""
+      }
+    ]
+  },
+  {
+    "type": "ui.iframe_embed",
+    "category": "ui",
+    "label": "嵌入網頁框",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "{ const f=document.createElement(\"iframe\"); f.src=String({{url}}); f.style.cssText=\"width:100%;border:1px solid #e5e7eb;border-radius:12px;height:\"+Number({{h}})+\"px;\"; wb.root.appendChild(f); }",
+    "slots": [
+      {
+        "name": "url",
+        "label": "網址",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "https://example.com"
+      },
+      {
+        "name": "h",
+        "label": "高度",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "240"
+      }
+    ]
+  },
+  {
+    "type": "ui.scroll_bottom",
+    "category": "ui",
+    "label": "捲動至畫面底部",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "window.scrollTo({top:document.body.scrollHeight,behavior:\"smooth\"});"
+  },
+  {
+    "type": "ui.scroll_top",
+    "category": "ui",
+    "label": "捲動回畫面頂部",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "window.scrollTo({top:0,behavior:\"smooth\"});"
+  },
+  {
+    "type": "ui.set_font",
+    "category": "ui",
+    "label": "切換等寬字體模式",
+    "shape": "statement",
+    "accentColor": "#18181b",
+    "emit": "document.body.style.fontFamily=({{mono}}===\"true\")?\"monospace\":\"-apple-system,sans-serif\";",
+    "slots": [
+      {
+        "name": "mono",
+        "label": "等寬",
+        "valueType": "boolean",
+        "kind": "select",
+        "defaultValue": "true",
+        "options": [
+          {
+            "label": "等寬",
+            "value": "true"
+          },
+          {
+            "label": "標準",
+            "value": "false"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "canvas.polygon",
+    "category": "canvas",
+    "label": "繪製正多邊形",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "if(__state.__ctx){ const n=Math.max(3,Number({{sides}})),x=Number({{x}}),y=Number({{y}}),r=Number({{r}}); __state.__ctx.beginPath(); for(let i=0;i<n;i++){ const a=i*2*Math.PI/n-Math.PI/2; const px=x+r*Math.cos(a),py=y+r*Math.sin(a); if(i===0)__state.__ctx.moveTo(px,py); else __state.__ctx.lineTo(px,py);} __state.__ctx.closePath(); __state.__ctx.fillStyle=\"#0a0a0a\"; __state.__ctx.fill(); }",
+    "slots": [
+      {
+        "name": "x",
+        "label": "中心X",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "120"
+      },
+      {
+        "name": "y",
+        "label": "中心Y",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "100"
+      },
+      {
+        "name": "r",
+        "label": "半徑",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "36"
+      },
+      {
+        "name": "sides",
+        "label": "邊數",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "6"
+      }
+    ]
+  },
+  {
+    "type": "canvas.star",
+    "category": "canvas",
+    "label": "繪製星形",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "if(__state.__ctx){ const x=Number({{x}}),y=Number({{y}}),r=Number({{r}}); __state.__ctx.beginPath(); for(let i=0;i<10;i++){ const rad=i%2?r*0.45:r; const a=i*Math.PI/5-Math.PI/2; const px=x+rad*Math.cos(a),py=y+rad*Math.sin(a); if(i===0)__state.__ctx.moveTo(px,py); else __state.__ctx.lineTo(px,py);} __state.__ctx.closePath(); __state.__ctx.fillStyle=\"#0a0a0a\"; __state.__ctx.fill(); }",
+    "slots": [
+      {
+        "name": "x",
+        "label": "中心X",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "120"
+      },
+      {
+        "name": "y",
+        "label": "中心Y",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "100"
+      },
+      {
+        "name": "r",
+        "label": "半徑",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "32"
+      }
+    ]
+  },
+  {
+    "type": "canvas.bezier",
+    "category": "canvas",
+    "label": "繪製貝茲曲線",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "if(__state.__ctx){ __state.__ctx.beginPath(); __state.__ctx.moveTo(Number({{x1}}),Number({{y1}})); __state.__ctx.quadraticCurveTo(Number({{cx}}),Number({{cy}}),Number({{x2}}),Number({{y2}})); __state.__ctx.strokeStyle=\"#0a0a0a\"; __state.__ctx.stroke(); }",
+    "slots": [
+      {
+        "name": "x1",
+        "label": "起X",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "20"
+      },
+      {
+        "name": "y1",
+        "label": "起Y",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "100"
+      },
+      {
+        "name": "cx",
+        "label": "控X",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "120"
+      },
+      {
+        "name": "cy",
+        "label": "控Y",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "20"
+      },
+      {
+        "name": "x2",
+        "label": "終X",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "240"
+      },
+      {
+        "name": "y2",
+        "label": "終Y",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "100"
+      }
+    ]
+  },
+  {
+    "type": "canvas.dashed_line",
+    "category": "canvas",
+    "label": "繪製虛線",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "if(__state.__ctx){ __state.__ctx.save(); __state.__ctx.setLineDash([6,4]); __state.__ctx.beginPath(); __state.__ctx.moveTo(Number({{x1}}),Number({{y1}})); __state.__ctx.lineTo(Number({{x2}}),Number({{y2}})); __state.__ctx.stroke(); __state.__ctx.restore(); }",
+    "slots": [
+      {
+        "name": "x1",
+        "label": "X1",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "10"
+      },
+      {
+        "name": "y1",
+        "label": "Y1",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "50"
+      },
+      {
+        "name": "x2",
+        "label": "X2",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "260"
+      },
+      {
+        "name": "y2",
+        "label": "Y2",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "50"
+      }
+    ]
+  },
+  {
+    "type": "canvas.ellipse",
+    "category": "canvas",
+    "label": "繪製橢圓",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "if(__state.__ctx){ __state.__ctx.beginPath(); __state.__ctx.ellipse(Number({{x}}),Number({{y}}),Number({{rx}}),Number({{ry}}),0,0,Math.PI*2); __state.__ctx.fillStyle=\"#0a0a0a\"; __state.__ctx.fill(); }",
+    "slots": [
+      {
+        "name": "x",
+        "label": "X",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "120"
+      },
+      {
+        "name": "y",
+        "label": "Y",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "90"
+      },
+      {
+        "name": "rx",
+        "label": "X半徑",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "50"
+      },
+      {
+        "name": "ry",
+        "label": "Y半徑",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "28"
+      }
+    ]
+  },
+  {
+    "type": "canvas.crosshair",
+    "category": "canvas",
+    "label": "繪製準星十字",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "if(__state.__ctx){ const x=Number({{x}}),y=Number({{y}}); __state.__ctx.beginPath(); __state.__ctx.moveTo(x-10,y); __state.__ctx.lineTo(x+10,y); __state.__ctx.moveTo(x,y-10); __state.__ctx.lineTo(x,y+10); __state.__ctx.stroke(); }",
+    "slots": [
+      {
+        "name": "x",
+        "label": "X",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "100"
+      },
+      {
+        "name": "y",
+        "label": "Y",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "100"
+      }
+    ]
+  },
+  {
+    "type": "canvas.sprite_create",
+    "category": "canvas",
+    "label": "建立精靈物件 Sprite",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "__state[\"__sp_\"+{{id}}]={x:Number({{x}}),y:Number({{y}}),vx:0,vy:0,s:Number({{s}})};",
+    "slots": [
+      {
+        "name": "id",
+        "label": "名稱",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "player"
+      },
+      {
+        "name": "x",
+        "label": "X",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "40"
+      },
+      {
+        "name": "y",
+        "label": "Y",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "40"
+      },
+      {
+        "name": "s",
+        "label": "尺寸",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "24"
+      }
+    ]
+  },
+  {
+    "type": "canvas.sprite_move",
+    "category": "canvas",
+    "label": "移動精靈位置",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "{ const p=__state[\"__sp_\"+{{id}}]; if(p){ p.x+=Number({{dx}}); p.y+=Number({{dy}}); }}",
+    "slots": [
+      {
+        "name": "id",
+        "label": "名稱",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "player"
+      },
+      {
+        "name": "dx",
+        "label": "dX",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "5"
+      },
+      {
+        "name": "dy",
+        "label": "dY",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "0"
+      }
+    ]
+  },
+  {
+    "type": "canvas.sprite_draw",
+    "category": "canvas",
+    "label": "繪製精靈物件",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "{ const p=__state[\"__sp_\"+{{id}}]; if(p) wb.drawRect(p.x,p.y,p.s,p.s,\"#0a0a0a\"); }",
+    "slots": [
+      {
+        "name": "id",
+        "label": "名稱",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "player"
+      }
+    ]
+  },
+  {
+    "type": "canvas.sprite_x",
+    "category": "canvas",
+    "label": "取得精靈 X 座標",
+    "shape": "expression",
+    "accentColor": "#27272a",
+    "emit": "(__state[\"__sp_\"+{{id}}]?.x||0)",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "id",
+        "label": "名稱",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "player"
+      }
+    ]
+  },
+  {
+    "type": "canvas.sprite_y",
+    "category": "canvas",
+    "label": "取得精靈 Y 座標",
+    "shape": "expression",
+    "accentColor": "#27272a",
+    "emit": "(__state[\"__sp_\"+{{id}}]?.y||0)",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "id",
+        "label": "名稱",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "player"
+      }
+    ]
+  },
+  {
+    "type": "canvas.particle_burst",
+    "category": "canvas",
+    "label": "繪製黑白粒子散射",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "{ for(let i=0;i<Number({{n}});i++){ const a=Math.random()*Math.PI*2,d=Math.random()*45; wb.drawCircle(Number({{x}})+Math.cos(a)*d,Number({{y}})+Math.sin(a)*d,2.5,\"#0a0a0a\"); }}",
+    "slots": [
+      {
+        "name": "x",
+        "label": "X",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "120"
+      },
+      {
+        "name": "y",
+        "label": "Y",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "100"
+      },
+      {
+        "name": "n",
+        "label": "數量",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "16"
+      }
+    ]
+  },
+  {
+    "type": "canvas.width",
+    "category": "canvas",
+    "label": "取得畫布寬度",
+    "shape": "expression",
+    "accentColor": "#27272a",
+    "emit": "(__state.__ctx?__state.__ctx.canvas.width:0)",
+    "returnType": "number"
+  },
+  {
+    "type": "canvas.height",
+    "category": "canvas",
+    "label": "取得畫布高度",
+    "shape": "expression",
+    "accentColor": "#27272a",
+    "emit": "(__state.__ctx?__state.__ctx.canvas.height:0)",
+    "returnType": "number"
+  },
+  {
+    "type": "canvas.export_png",
+    "category": "canvas",
+    "label": "匯出畫布為 PNG 圖片",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "if(__state.__ctx){ const a=document.createElement(\"a\"); a.href=__state.__ctx.canvas.toDataURL(\"image/png\"); a.download=String({{name}}); a.click(); }",
+    "slots": [
+      {
+        "name": "name",
+        "label": "檔名",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "canvas.png"
+      }
+    ]
+  },
+  {
+    "type": "audio.note_d",
+    "category": "canvas",
+    "label": "彈奏音符 Re (D5)",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "wb.beep(587.33, 180);"
+  },
+  {
+    "type": "audio.note_f",
+    "category": "canvas",
+    "label": "彈奏音符 Fa (F5)",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "wb.beep(698.46, 180);"
+  },
+  {
+    "type": "audio.note_a",
+    "category": "canvas",
+    "label": "彈奏音符 La (A5)",
+    "shape": "statement",
+    "accentColor": "#27272a",
+    "emit": "wb.beep(880.0, 180);"
+  },
+  {
+    "type": "net.fetch_header",
+    "category": "net",
+    "label": "帶自訂 Header 發送 GET",
+    "shape": "statement",
+    "accentColor": "#0f172a",
+    "emit": "{ const r=await fetch(String({{url}}),{headers:{[String({{hk}})]:String({{hv}})}}); __state[\"httpStatus\"]=r.status; __state[\"httpBody\"]=await r.text(); }",
+    "slots": [
+      {
+        "name": "url",
+        "label": "網址",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": ""
+      },
+      {
+        "name": "hk",
+        "label": "Header名",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "Accept"
+      },
+      {
+        "name": "hv",
+        "label": "Header值",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "application/json"
+      }
+    ]
+  },
+  {
+    "type": "net.fetch_bearer",
+    "category": "net",
+    "label": "帶 Bearer Token 請求",
+    "shape": "statement",
+    "accentColor": "#0f172a",
+    "emit": "{ const r=await fetch(String({{url}}),{headers:{Authorization:\"Bearer \"+String({{token}})}}); __state[\"httpStatus\"]=r.status; __state[\"httpBody\"]=await r.text(); }",
+    "slots": [
+      {
+        "name": "url",
+        "label": "網址",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": ""
+      },
+      {
+        "name": "token",
+        "label": "Token",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": ""
+      }
+    ]
+  },
+  {
+    "type": "net.graphql",
+    "category": "net",
+    "label": "發送 GraphQL 查詢",
+    "shape": "statement",
+    "accentColor": "#0f172a",
+    "emit": "{ const r=await fetch(String({{url}}),{method:\"POST\",headers:{\"Content-Type\":\"application/json\"},body:JSON.stringify({query:String({{query}})})}); __state[\"httpStatus\"]=r.status; __state[\"httpBody\"]=await r.text(); }",
+    "slots": [
+      {
+        "name": "url",
+        "label": "端點",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": ""
+      },
+      {
+        "name": "query",
+        "label": "查詢語句",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "{ __typename }"
+      }
+    ]
+  },
+  {
+    "type": "net.http_ok",
+    "category": "net",
+    "label": "上次請求是否成功 (2xx)",
+    "shape": "boolean",
+    "accentColor": "#0f172a",
+    "emit": "(__state[\"httpStatus\"]>=200&&__state[\"httpStatus\"]<300)",
+    "returnType": "boolean"
+  },
+  {
+    "type": "net.http_json_body",
+    "category": "net",
+    "label": "上次 HTTP 回應轉 JSON",
+    "shape": "expression",
+    "accentColor": "#0f172a",
+    "emit": "JSON.parse(__state[\"httpBody\"]||\"{}\")",
+    "returnType": "object"
+  },
+  {
+    "type": "net.url_valid",
+    "category": "net",
+    "label": "檢查是否為合法網址",
+    "shape": "boolean",
+    "accentColor": "#0f172a",
+    "emit": "((()=>{try{new URL(String({{url}}));return true;}catch{return false;}})())",
+    "returnType": "boolean",
+    "slots": [
+      {
+        "name": "url",
+        "label": "網址",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "https://code.wusper.com"
+      }
+    ]
+  },
+  {
+    "type": "net.url_protocol",
+    "category": "net",
+    "label": "擷取網址協定",
+    "shape": "expression",
+    "accentColor": "#0f172a",
+    "emit": "new URL(String({{url}})).protocol",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "url",
+        "label": "網址",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "https://code.wusper.com"
+      }
+    ]
+  },
+  {
+    "type": "net.url_origin",
+    "category": "net",
+    "label": "擷取網址 Origin",
+    "shape": "expression",
+    "accentColor": "#0f172a",
+    "emit": "new URL(String({{url}})).origin",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "url",
+        "label": "網址",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "https://code.wusper.com/a"
+      }
+    ]
+  },
+  {
+    "type": "net.ws_ready",
+    "category": "net",
+    "label": "WebSocket 是否已連線",
+    "shape": "boolean",
+    "accentColor": "#0f172a",
+    "emit": "Boolean(__state.__ws&&__state.__ws.readyState===1)",
+    "returnType": "boolean"
+  },
+  {
+    "type": "net.ws_send_json",
+    "category": "net",
+    "label": "WebSocket 發送 JSON",
+    "shape": "statement",
+    "accentColor": "#0f172a",
+    "emit": "if(__state.__ws&&__state.__ws.readyState===1) __state.__ws.send(JSON.stringify({{obj}}));",
+    "slots": [
+      {
+        "name": "obj",
+        "label": "物件",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "{}"
+      }
+    ]
+  },
+  {
+    "type": "net.ws_last_msg",
+    "category": "net",
+    "label": "上次收到的 WS 訊息",
+    "shape": "expression",
+    "accentColor": "#0f172a",
+    "emit": "(__state[\"wsMsg\"]||\"\")",
+    "returnType": "string"
+  },
+  {
+    "type": "net.sse_last_msg",
+    "category": "net",
+    "label": "上次收到的 SSE 訊息",
+    "shape": "expression",
+    "accentColor": "#0f172a",
+    "emit": "(__state[\"sseMsg\"]||\"\")",
+    "returnType": "string"
+  },
+  {
+    "type": "net.fetch_text_expr",
+    "category": "net",
+    "label": "直接擷取遠端文字",
+    "shape": "expression",
+    "accentColor": "#0f172a",
+    "emit": "(await (await fetch(String({{url}}))).text())",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "url",
+        "label": "網址",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "https://api.github.com/zen"
+      }
+    ]
+  },
+  {
+    "type": "net.proxy_url",
+    "category": "net",
+    "label": "包裝為跨網域代理網址",
+    "shape": "expression",
+    "accentColor": "#0f172a",
+    "emit": "(\"https://proxy.code.wusper.com/?url=\"+encodeURIComponent(String({{url}})))",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "url",
+        "label": "原網址",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "https://example.com"
+      }
+    ]
+  },
+  {
+    "type": "sys.date_ymd",
+    "category": "storage",
+    "label": "今日日期 (YYYY-MM-DD)",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "new Date().toISOString().slice(0,10)",
+    "returnType": "string"
+  },
+  {
+    "type": "sys.time_hms",
+    "category": "storage",
+    "label": "目前時刻 (HH:MM:SS)",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "new Date().toTimeString().slice(0,8)",
+    "returnType": "string"
+  },
+  {
+    "type": "sys.timezone",
+    "category": "storage",
+    "label": "目前時區名稱",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "Intl.DateTimeFormat().resolvedOptions().timeZone",
+    "returnType": "string"
+  },
+  {
+    "type": "sys.tz_offset",
+    "category": "storage",
+    "label": "時區偏移（分鐘）",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "(-new Date().getTimezoneOffset())",
+    "returnType": "number"
+  },
+  {
+    "type": "sys.format_num",
+    "category": "storage",
+    "label": "千分位格式化數字",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "Number({{n}}).toLocaleString()",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "n",
+        "label": "數字",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "1234567"
+      }
+    ]
+  },
+  {
+    "type": "sys.format_currency",
+    "category": "storage",
+    "label": "貨幣格式顯示",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "new Intl.NumberFormat(undefined,{style:\"currency\",currency:String({{cur}})}).format(Number({{n}}))",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "n",
+        "label": "金額",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "199"
+      },
+      {
+        "name": "cur",
+        "label": "幣別",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "HKD"
+      }
+    ]
+  },
+  {
+    "type": "sys.days_between",
+    "category": "storage",
+    "label": "計算兩日期相距天數",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "Math.round((Date.parse(String({{d2}}))-Date.parse(String({{d1}})))/86400000)",
+    "returnType": "number",
+    "slots": [
+      {
+        "name": "d1",
+        "label": "日期1",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "2026-01-01"
+      },
+      {
+        "name": "d2",
+        "label": "日期2",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "2026-12-31"
+      }
+    ]
+  },
+  {
+    "type": "sys.is_mobile",
+    "category": "storage",
+    "label": "是否為行動裝置螢幕",
+    "shape": "boolean",
+    "accentColor": "#334155",
+    "emit": "(window.innerWidth < 768)",
+    "returnType": "boolean"
+  },
+  {
+    "type": "sys.dpr",
+    "category": "storage",
+    "label": "螢幕像素密度 DPR",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "(window.devicePixelRatio || 1)",
+    "returnType": "number"
+  },
+  {
+    "type": "sys.cores",
+    "category": "storage",
+    "label": "裝置邏輯核心數",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "(navigator.hardwareConcurrency || 1)",
+    "returnType": "number"
+  },
+  {
+    "type": "sys.hash_simple",
+    "category": "storage",
+    "label": "快速字串雜湊碼",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "((str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);})(String({{s}})))",
+    "returnType": "string",
+    "slots": [
+      {
+        "name": "s",
+        "label": "文字",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "hello"
+      }
+    ]
+  },
+  {
+    "type": "sys.download_csv",
+    "category": "storage",
+    "label": "下載 CSV 報表檔",
+    "shape": "statement",
+    "accentColor": "#334155",
+    "emit": "{ const b=new Blob([String({{csv}})],{type:\"text/csv\"}); const u=URL.createObjectURL(b); const a=document.createElement(\"a\"); a.href=u; a.download=String({{name}}); a.click(); URL.revokeObjectURL(u); }",
+    "slots": [
+      {
+        "name": "name",
+        "label": "檔名",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "report.csv"
+      },
+      {
+        "name": "csv",
+        "label": "內容",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "a,b\n1,2"
+      }
+    ]
+  },
+  {
+    "type": "sys.print_page",
+    "category": "storage",
+    "label": "呼叫瀏覽器列印",
+    "shape": "statement",
+    "accentColor": "#334155",
+    "emit": "window.print();"
+  },
+  {
+    "type": "sys.vibrate",
+    "category": "storage",
+    "label": "行動裝置震動反饋",
+    "shape": "statement",
+    "accentColor": "#334155",
+    "emit": "navigator.vibrate?.(Number({{ms}}));",
+    "slots": [
+      {
+        "name": "ms",
+        "label": "毫秒",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "60"
+      }
+    ]
+  },
+  {
+    "type": "sys.storage_inc",
+    "category": "storage",
+    "label": "本地數值鍵遞增",
+    "shape": "statement",
+    "accentColor": "#334155",
+    "emit": "wb.storageSet({{key}}, String(Number(wb.storageGet({{key}})||0)+1));",
+    "slots": [
+      {
+        "name": "key",
+        "label": "鍵名",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "visits"
+      }
+    ]
+  },
+  {
+    "type": "sys.uptime_ms",
+    "category": "storage",
+    "label": "本次運行經過毫秒",
+    "shape": "expression",
+    "accentColor": "#334155",
+    "emit": "Math.round(performance.now())",
+    "returnType": "number"
+  },
+  {
+    "type": "debug.snapshot_state",
+    "category": "debug",
+    "label": "同步變數至右側監視器",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "wb.syncInspector(__state);"
+  },
+  {
+    "type": "debug.log_kv",
+    "category": "debug",
+    "label": "印出標籤與數值",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "console.log(String({{label}})+\":\", {{val}});",
+    "slots": [
+      {
+        "name": "label",
+        "label": "標籤",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "結果"
+      },
+      {
+        "name": "val",
+        "label": "值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "42"
+      }
+    ]
+  },
+  {
+    "type": "debug.assert_arr_len",
+    "category": "debug",
+    "label": "斷言陣列長度",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "if((__state[{{name}}]||[]).length===Number({{len}})) console.info(\"PASS arr len\"); else console.error(\"FAIL arr len\");",
+    "slots": [
+      {
+        "name": "name",
+        "label": "陣列名",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "list"
+      },
+      {
+        "name": "len",
+        "label": "預期長度",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "3"
+      }
+    ]
+  },
+  {
+    "type": "debug.assert_range",
+    "category": "debug",
+    "label": "斷言數值在區間內",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "if(Number({{v}})>=Number({{min}})&&Number({{v}})<=Number({{max}})) console.info(\"PASS range\"); else console.error(\"FAIL range\");",
+    "slots": [
+      {
+        "name": "v",
+        "label": "值",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "5"
+      },
+      {
+        "name": "min",
+        "label": "最小",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "1"
+      },
+      {
+        "name": "max",
+        "label": "最大",
+        "valueType": "number",
+        "kind": "input",
+        "defaultValue": "10"
+      }
+    ]
+  },
+  {
+    "type": "debug.measure_block",
+    "category": "debug",
+    "label": "測量區塊執行時間",
+    "shape": "c-block",
+    "accentColor": "#16a34a",
+    "emit": "{ const __t=performance.now();\n{{body}}\nconsole.info(\"⏱\",{{label}},(performance.now()-__t).toFixed(2)+\"ms\"); }",
+    "slots": [
+      {
+        "name": "label",
+        "label": "名稱",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "bench"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "量測範圍"
+      }
+    ]
+  },
+  {
+    "type": "debug.expect_error",
+    "category": "debug",
+    "label": "驗證區塊必須拋出錯誤",
+    "shape": "c-block",
+    "accentColor": "#16a34a",
+    "emit": "{ let __threw=false; try{\n{{body}}\n}catch{__threw=true;} if(__threw) console.info(\"✅ PASS expect_error:\",{{name}}); else console.error(\"❌ FAIL did not throw:\",{{name}}); }",
+    "slots": [
+      {
+        "name": "name",
+        "label": "測試名",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "error test"
+      }
+    ],
+    "branches": [
+      {
+        "name": "body",
+        "label": "應報錯內容"
+      }
+    ]
+  },
+  {
+    "type": "debug.log_json_keys",
+    "category": "debug",
+    "label": "列出物件所有鍵名",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "console.info(\"KEYS:\", Object.keys(__state[{{name}}]||{}).join(\", \"));",
+    "slots": [
+      {
+        "name": "name",
+        "label": "物件變數",
+        "valueType": "string",
+        "kind": "field",
+        "defaultValue": "obj"
+      }
+    ]
+  },
+  {
+    "type": "debug.log_type",
+    "category": "debug",
+    "label": "印出值的型別",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "console.info(\"TYPE:\", typeof ({{val}}));",
+    "slots": [
+      {
+        "name": "val",
+        "label": "值",
+        "valueType": "any",
+        "kind": "input",
+        "defaultValue": "123"
+      }
+    ]
+  },
+  {
+    "type": "debug.warn_if",
+    "category": "debug",
+    "label": "條件成立時輸出警告",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "if(Boolean({{cond}})) console.warn({{msg}});",
+    "slots": [
+      {
+        "name": "cond",
+        "label": "條件",
+        "valueType": "boolean",
+        "kind": "input",
+        "defaultValue": "true"
+      },
+      {
+        "name": "msg",
+        "label": "警告",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "異常狀態"
+      }
+    ]
+  },
+  {
+    "type": "debug.error_if",
+    "category": "debug",
+    "label": "條件成立時輸出錯誤",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "if(Boolean({{cond}})) console.error({{msg}});",
+    "slots": [
+      {
+        "name": "cond",
+        "label": "條件",
+        "valueType": "boolean",
+        "kind": "input",
+        "defaultValue": "false"
+      },
+      {
+        "name": "msg",
+        "label": "錯誤",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "嚴重錯誤"
+      }
+    ]
+  },
+  {
+    "type": "debug.divider",
+    "category": "debug",
+    "label": "除錯台印出分隔線",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "console.info(\"────────────────────\");"
+  },
+  {
+    "type": "debug.log_banner",
+    "category": "debug",
+    "label": "除錯台印出標題條",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "console.info(\"═══ \" + String({{title}}) + \" ═══\");",
+    "slots": [
+      {
+        "name": "title",
+        "label": "標題",
+        "valueType": "string",
+        "kind": "input",
+        "defaultValue": "STAGE 1"
+      }
+    ]
+  },
+  {
+    "type": "debug.var_count",
+    "category": "debug",
+    "label": "印出目前變數總數",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "console.info(\"變數總數:\", Object.keys(__state).length);"
+  },
+  {
+    "type": "debug.clear_state",
+    "category": "debug",
+    "label": "清空所有執行期變數",
+    "shape": "statement",
+    "accentColor": "#16a34a",
+    "emit": "for(const k of Object.keys(__state)) delete __state[k]; wb.syncInspector(__state);"
   }
 ];

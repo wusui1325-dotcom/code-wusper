@@ -180,8 +180,16 @@ export function transpileAstToJs(ast: ProjectAst, extensions: BlockExtensionMani
   const lines: string[] = [
     'const __state = Object.create(null);',
     'const __fns = Object.create(null);',
+    'window.__ext = window.__ext || {};',
     ''
   ];
+
+  for (const ext of extensions) {
+    if (ext.runtimeCode) {
+      lines.push(`// --- extension runtime: ${ext.id} ---`);
+      lines.push(ext.runtimeCode);
+    }
+  }
 
   const orderedModules = [
     ...ast.modules.filter((m) => m.name !== 'main'),
@@ -218,5 +226,6 @@ export function transpileAstToJs(ast: ProjectAst, extensions: BlockExtensionMani
     }
   }
 
+  lines.push('wb.syncInspector && wb.syncInspector(__state);');
   return lines.join('\n');
 }

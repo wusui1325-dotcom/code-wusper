@@ -126,6 +126,16 @@ const SANDBOX_HTML = `<!doctype html>
             signal,
             console: safeConsole,
             trace(blockId) { currentBlockId = blockId; },
+            syncInspector(stateObj) {
+              try {
+                const snap = {};
+                for (const [k, v] of Object.entries(stateObj || {})) {
+                  if (k.startsWith('__')) continue;
+                  snap[k] = typeof v === 'object' ? JSON.stringify(v) : String(v);
+                }
+                post('inspector', { state: snap });
+              } catch (_) {}
+            },
             clear() { root.innerHTML = ''; activeCanvasCtx = null; },
             print(text) {
               const el = document.createElement('div');
