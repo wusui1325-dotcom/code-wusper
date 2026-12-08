@@ -66,6 +66,7 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
   const [settingsTarget, setSettingsTarget] = useState<UnifiedProject | null>(null);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [editTags, setEditTags] = useState<string[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<UnifiedProject | null>(null);
   const [deleteConfirmName, setDeleteConfirmName] = useState('');
 
@@ -216,7 +217,7 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
     e.preventDefault();
     if (!settingsTarget || !editName.trim()) return;
     if (settingsTarget.source === 'cloud') {
-      await api.updateProject(settingsTarget.slug, { name: editName.trim(), description: editDesc });
+      await api.updateProject(settingsTarget.slug, { name: editName.trim(), description: editDesc, tags: editTags });
     } else if (settingsTarget.rawGuest) {
       await saveGuestProject({ ...settingsTarget.rawGuest, name: editName.trim(), description: editDesc });
     }
@@ -640,6 +641,24 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
             <div>
               <label style={{ display: 'block', fontSize: 13, marginBottom: 6 }}>簡介</label>
               <input className="input" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 13, marginBottom: 6 }}>廣場分類標籤</label>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {['遊戲', '工具', '網路應用', '動畫'].map((t) => {
+                  const active = editTags.includes(t);
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
+                      onClick={() => setEditTags((prev) => active ? prev.filter((x) => x !== t) : [...prev, t])}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" className="btn" onClick={() => setSettingsTarget(null)}>取消</button>

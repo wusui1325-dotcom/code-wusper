@@ -80,8 +80,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ token, password })
     }),
-  plaza: (sort = 'latest', q = '') =>
-    request<{ projects: PlazaProject[] }>(`/api/plaza?sort=${encodeURIComponent(sort)}&q=${encodeURIComponent(q)}`),
+  plaza: (sort = 'latest', q = '', cursor = 0) =>
+    request<{ projects: PlazaProject[]; nextCursor: number | null }>(`/api/plaza?sort=${encodeURIComponent(sort)}&q=${encodeURIComponent(q)}&cursor=${cursor}`),
 
   // Cloud projects, branches, and R2 snapshots
   listProjects: () => request<{ projects: CloudProject[] }>('/api/projects'),
@@ -90,7 +90,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ name, description, isPublic, initialAst })
     }),
-  updateProject: (slug: string, patch: { name?: string; description?: string; isPublic?: boolean; defaultBranch?: string }) =>
+  updateProject: (slug: string, patch: { name?: string; description?: string; isPublic?: boolean; defaultBranch?: string; tags?: string[] }) =>
     request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(slug)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch)

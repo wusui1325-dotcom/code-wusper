@@ -60,6 +60,7 @@ export function HomePage({ user }: HomePageProps) {
   const [tag, setTag] = useState('全部');
   const [query, setQuery] = useState('');
   const [projects, setProjects] = useState<PlazaProject[]>(SAMPLE_PLAZA);
+  const [nextCursor, setNextCursor] = useState<number | null>(null);
 
   useEffect(() => {
     api
@@ -67,10 +68,13 @@ export function HomePage({ user }: HomePageProps) {
       .then((res) => {
         if (res.projects && res.projects.length > 0) {
           setProjects(res.projects);
+          setNextCursor(res.nextCursor ?? null);
         } else if (!query) {
           setProjects(SAMPLE_PLAZA);
+          setNextCursor(null);
         } else {
           setProjects([]);
+          setNextCursor(null);
         }
       })
       .catch(() => setProjects(SAMPLE_PLAZA));
@@ -251,6 +255,22 @@ export function HomePage({ user }: HomePageProps) {
             </article>
           ))}
         </div>
+
+        {nextCursor !== null && (
+          <div style={{ textAlign: 'center', marginTop: 28 }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                const more = await api.plaza(sort, query, nextCursor);
+                setProjects((prev) => [...prev, ...(more.projects || [])]);
+                setNextCursor(more.nextCursor ?? null);
+              }}
+            >
+              載入更多作品
+            </button>
+          </div>
+        )}
       </section>
 
       <GuestModal

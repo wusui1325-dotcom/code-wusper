@@ -10,6 +10,7 @@ import {
   ChevronUp,
   GitBranch,
   GitFork,
+  HelpCircle,
   History,
   Link2,
   Maximize2,
@@ -89,6 +90,7 @@ export function EditorPage({ user }: EditorPageProps) {
   const [blockSearch, setBlockSearch] = useState('');
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
   const [showExtModal, setShowExtModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
@@ -744,6 +746,9 @@ export function EditorPage({ user }: EditorPageProps) {
                 <RotateCcw size={12} strokeWidth={1.75} />
                 整理排版
               </button>
+              <button type="button" className="btn btn-icon btn-ghost hide-mobile" style={{ width: 28, height: 28, padding: 0 }} onClick={() => setHelpOpen(true)} title="快捷鍵說明">
+                <HelpCircle size={14} strokeWidth={1.75} />
+              </button>
             </div>
           </div>
 
@@ -939,7 +944,35 @@ export function EditorPage({ user }: EditorPageProps) {
         </section>
       </div>
 
-            {/* Quick-Insert Command Palette (Ctrl/Cmd + K) */}
+                  {/* Keyboard Shortcuts Help Modal */}
+      {helpOpen && (
+        <div className="modal-backdrop" onClick={() => setHelpOpen(false)}>
+          <div className="modal-panel" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h3 style={{ margin: 0, fontSize: 16 }}>快捷鍵與操作指南</h3>
+              <button type="button" className="btn btn-icon btn-ghost" onClick={() => setHelpOpen(false)}><X size={16} /></button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+              {[
+                ['Ctrl / ⌘ + K', '快速搜尋並插入 502 種積木'],
+                ['Ctrl / ⌘ + Enter', '立即執行或停止預覽'],
+                ['Ctrl / ⌘ + Z', '撤銷上一步操作'],
+                ['Ctrl / ⌘ + Shift + Z', '重做操作'],
+                ['空白鍵 / 滑鼠中鍵', '拖曳平移無限畫布'],
+                ['滑鼠滾輪 / 雙指', '以游標為中心縮放畫布'],
+                ['右鍵點擊積木', '複製、停用、折疊或刪除積木'],
+              ].map(([k, d]) => (
+                <div key={k} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+                  <code style={{ background: 'var(--bg-surface)', padding: '2px 8px', borderRadius: 6, fontSize: 12 }}>{k}</code>
+                  <span style={{ color: 'var(--text-secondary)' }}>{d}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick-Insert Command Palette (Ctrl/Cmd + K) */}
       {cmdOpen && (
         <div className="modal-backdrop" onClick={() => setCmdOpen(false)}>
           <div className="modal-panel" style={{ maxWidth: 480, padding: 16 }} onClick={(e) => e.stopPropagation()}>

@@ -461,26 +461,33 @@ app.post('/api/auth/logout', async (c) => {
   return c.json({ ok: true });
 });
 
-// Public Plaza listing
+// Public Plaza listing with cursor-based pagination
 app.get('/api/plaza', async (c) => {
   const sort = c.req.query('sort') || 'latest';
   const q = (c.req.query('q') || '').trim();
+  const cursor = Number(c.req.query('cursor') || '0');
+  const limit = Math.min(30, Math.max(6, Number(c.req.query('limit') || '12')));
   const orderBy =
-    sort === 'runs' ? 'p.runs_count DESC' : sort === 'popular' ? 'p.views_count DESC' : 'p.updated_at DESC';
+    sort === 'runs' ? 'p.runs_count DESC, p.updated_at DESC' : sort === 'popular' ? 'p.views_count DESC, p.updated_at DESC' : 'p.updated_at DESC';
 
   const sql = q
     ? `SELECT p.id, p.name, p.slug, p.description, p.default_branch, p.tags_json, p.views_count, p.runs_count, p.forks_count, p.updated_at, u.username as author_username, u.avatar_url as author_avatar
        FROM projects p JOIN users u ON p.owner_id = u.id
        WHERE p.is_public = 1 AND (p.name LIKE ? OR p.description LIKE ?)
-       ORDER BY ${orderBy} LIMIT 30`
+       ORDER BY ${orderBy} LIMIT ? OFFSET ?`
     : `SELECT p.id, p.name, p.slug, p.description, p.default_branch, p.tags_json, p.views_count, p.runs_count, p.forks_count, p.updated_at, u.username as author_username, u.avatar_url as author_avatar
        FROM projects p JOIN users u ON p.owner_id = u.id
        WHERE p.is_public = 1
-       ORDER BY ${orderBy} LIMIT 30`;
+       ORDER BY ${orderBy} LIMIT ? OFFSET ?`;
 
-  const stmt = q ? c.env.DB.prepare(sql).bind(`%${q}%`, `%${q}%`) : c.env.DB.prepare(sql);
+  const stmt = q
+    ? c.env.DB.prepare(sql).bind(`%${q}%`, `%${q}%`, limit + 1, cursor)
+    : c.env.DB.prepare(sql).bind(limit + 1, cursor);
   const res = await stmt.all();
-  return c.json({ projects: res.results || [] });
+  const rows = res.results || [];
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  return c.json({ projects: page, nextCursor: hasMore ? cursor + limit : null });
 });
 
 // Public project detail + view counter
@@ -678,21 +685,22 @@ app.patch('/api/projects/:slug', async (c) => {
   const slug = c.req.param('slug').toLowerCase();
   const project = await c.env.DB.prepare('SELECT * FROM projects WHERE owner_id = ? AND slug = ?')
     .bind(user.id, slug)
-    .first<{ id: string; name: string; description: string; is_public: number; default_branch: string }>();
+    .first<{ id: string; name: string; description: string; is_public: number; default_branch: string; tags_json: string }>();
   if (!project) return c.json({ error: 'NOT_FOUND' }, 404);
 
   const body = await c.req
-    .json<{ name?: string; description?: string; isPublic?: boolean; defaultBranch?: string }>()
+    .json<{ name?: string; description?: string; isPublic?: boolean; defaultBranch?: string; tags?: string[] }>()
     .catch(() => ({}));
   const nextName = body.name?.trim() || project.name;
   const nextDesc = body.description !== undefined ? body.description : project.description;
   const nextPub = body.isPublic !== undefined ? (body.isPublic ? 1 : 0) : project.is_public;
   const nextDef = body.defaultBranch || project.default_branch;
+  const nextTags = Array.isArray(body.tags) ? JSON.stringify(body.tags.slice(0, 5)) : project.tags_json;
 
   await c.env.DB.prepare(
-    'UPDATE projects SET name = ?, description = ?, is_public = ?, default_branch = ?, updated_at = ? WHERE id = ?'
+    'UPDATE projects SET name = ?, description = ?, is_public = ?, default_branch = ?, tags_json = ?, updated_at = ? WHERE id = ?'
   )
-    .bind(nextName, nextDesc, nextPub, nextDef, Date.now(), project.id)
+    .bind(nextName, nextDesc, nextPub, nextDef, nextTags, Date.now(), project.id)
     .run();
   return c.json({ ok: true });
 });
