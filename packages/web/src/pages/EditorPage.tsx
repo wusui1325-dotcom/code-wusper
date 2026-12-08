@@ -105,7 +105,8 @@ export function EditorPage({ user }: EditorPageProps) {
   const [extJsonInput, setExtJsonInput] = useState('');
   const [viewportMode, setViewportMode] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [hotReload, setHotReload] = useState(false);
-  const [debugTab, setDebugTab] = useState<'console' | 'inspector'>('console');
+  const [debugTab, setDebugTab] = useState<'console' | 'inspector' | 'network'>('console');
+  const [networkLogs, setNetworkLogs] = useState<Array<{ id: number; method: string; url: string; status: number; ms: number }>>([]);
   const [inspectorState, setInspectorState] = useState<Record<string, string>>({});
   const [extError, setExtError] = useState('');
 
@@ -181,6 +182,8 @@ export function EditorPage({ user }: EditorPageProps) {
             ts: new Date().toLocaleTimeString()
           }
         ]);
+      } else if (msg.type === 'network') {
+        setNetworkLogs((prev) => [...prev.slice(-40), { id: Date.now() + Math.random(), ...(msg.payload || {}) }]);
       } else if (msg.type === 'inspector') {
         setInspectorState(msg.payload?.state || {});
       } else if (msg.type === 'status') {
@@ -864,8 +867,11 @@ export function EditorPage({ user }: EditorPageProps) {
                 <button type="button" className={`btn btn-sm ${debugTab === 'inspector' ? 'btn-primary' : 'btn-ghost'}`} style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setDebugTab('inspector')}>
                   變數 ({Object.keys(inspectorState).length})
                 </button>
+                <button type="button" className={`btn btn-sm ${debugTab === 'network' ? 'btn-primary' : 'btn-ghost'}`} style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setDebugTab('network')}>
+                  網路 ({networkLogs.length})
+                </button>
               </div>
-              <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => { setLogs([]); setInspectorState({}); }}>
+              <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => { setLogs([]); setInspectorState({}); setNetworkLogs([]); }}>
                 清除
               </button>
             </div>
@@ -883,6 +889,21 @@ export function EditorPage({ user }: EditorPageProps) {
                     >
                       <span style={{ color: 'var(--text-secondary)', marginRight: 8 }}>[{entry.ts}]</span>
                       {entry.text}
+                    </div>
+                  ))
+                )
+              ) : debugTab === 'network' ? (
+                networkLogs.length === 0 ? (
+                  <span style={{ color: 'var(--text-secondary)' }}>尚無網路請求紀錄...</span>
+                ) : (
+                  networkLogs.map((n) => (
+                    <div key={n.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, borderBottom: '1px solid var(--border)', paddingBottom: 3 }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <strong>{n.method}</strong> {n.url}
+                      </span>
+                      <span style={{ flexShrink: 0, color: n.status >= 200 && n.status < 300 ? 'var(--success)' : 'var(--danger)' }}>
+                        {n.status || 'ERR'} · {n.ms}ms
+                      </span>
                     </div>
                   ))
                 )

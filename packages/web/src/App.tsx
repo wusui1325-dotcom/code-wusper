@@ -8,6 +8,8 @@ import { WorkbenchPage } from './pages/WorkbenchPage';
 import { EditorPage } from './pages/EditorPage';
 import { PublicProjectPage } from './pages/PublicProjectPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { DocsPage } from './pages/DocsPage';
+import { ExtensionsPage } from './pages/ExtensionsPage';
 
 export function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -45,6 +47,8 @@ export function App() {
         <Route path="/auth/oauth-setup" element={<AuthPage onAuthSuccess={setUser} />} />
         <Route path="/workbench" element={<WorkbenchPage user={user} />} />
         <Route path="/settings" element={<SettingsPage user={user} />} />
+        <Route path="/docs" element={<DocsPage />} />
+        <Route path="/extensions" element={<ExtensionsPage />} />
         <Route path="/:username/:project/:branch/edit" element={<EditorPage user={user} />} />
         <Route path="/:project/:branch/edit" element={<EditorPage user={user} />} />
         <Route path="/:username/:project" element={<PublicProjectPage />} />

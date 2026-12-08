@@ -58,6 +58,20 @@ const SANDBOX_HTML = `<!doctype html>
       let currentBlockId = null;
 
       const origSetTimeout = window.setTimeout.bind(window);
+      const origFetch = window.fetch.bind(window);
+      window.fetch = async function(input, init) {
+        const t0 = performance.now();
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        const method = (init && init.method) || 'GET';
+        try {
+          const res = await origFetch(input, init);
+          post('network', { method, url, status: res.status, ms: Math.round(performance.now() - t0) });
+          return res;
+        } catch (err) {
+          post('network', { method, url, status: 0, ms: Math.round(performance.now() - t0) });
+          throw err;
+        }
+      };
       const origSetInterval = window.setInterval.bind(window);
 
       function post(type, payload) {

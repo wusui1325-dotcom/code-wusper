@@ -79,16 +79,11 @@ export function Navbar({ user, dark, onToggleDark, onLogout }: NavbarProps) {
               <FolderKanban size={16} strokeWidth={1.75} />
               工作台
             </Link>
-            <a
-              href="https://github.com/wusui1325-dotcom/code-wusper"
-              target="_blank"
-              rel="noreferrer"
-              className="btn btn-ghost btn-sm"
-            >
+            <Link to="/docs" className="btn btn-ghost btn-sm">
               <BookOpen size={16} strokeWidth={1.75} />
-              文件 / 開源
-            </a>
-            <Link to="/workbench" className="btn btn-ghost btn-sm">
+              文件 / 教學
+            </Link>
+            <Link to="/extensions" className="btn btn-ghost btn-sm">
               <Puzzle size={16} strokeWidth={1.75} />
               擴充市場
             </Link>

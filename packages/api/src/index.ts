@@ -696,6 +696,44 @@ app.post('/api/projects/:slug/branches', async (c) => {
   return c.json({ ok: true, name }, 201);
 });
 
+
+app.post('/api/projects/:slug/branches/:branch/merge', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const slug = c.req.param('slug').toLowerCase();
+  const srcBranch = c.req.param('branch').toLowerCase();
+  const project = await c.env.DB.prepare('SELECT id, default_branch FROM projects WHERE owner_id = ? AND slug = ?')
+    .bind(user.id, slug)
+    .first<{ id: string; default_branch: string }>();
+  if (!project) return c.json({ error: 'NOT_FOUND' }, 404);
+  if (srcBranch === project.default_branch) return c.json({ error: 'SAME_BRANCH' }, 400);
+
+  const src = await c.env.DB.prepare('SELECT head_commit_id FROM branches WHERE project_id = ? AND name = ?')
+    .bind(project.id, srcBranch)
+    .first<{ head_commit_id: string | null }>();
+  if (!src?.head_commit_id) return c.json({ error: 'EMPTY_BRANCH' }, 400);
+
+  await c.env.DB.prepare('UPDATE branches SET head_commit_id = ?, updated_at = ? WHERE project_id = ? AND name = ?')
+    .bind(src.head_commit_id, Date.now(), project.id, project.default_branch)
+    .run();
+  return c.json({ ok: true, mergedInto: project.default_branch });
+});
+
+app.delete('/api/projects/:slug/branches/:branch', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const slug = c.req.param('slug').toLowerCase();
+  const branchName = c.req.param('branch').toLowerCase();
+  const project = await c.env.DB.prepare('SELECT id, default_branch FROM projects WHERE owner_id = ? AND slug = ?')
+    .bind(user.id, slug)
+    .first<{ id: string; default_branch: string }>();
+  if (!project) return c.json({ error: 'NOT_FOUND' }, 404);
+  if (branchName === project.default_branch) return c.json({ error: 'CANNOT_DELETE_DEFAULT', message: '不可刪除預設分支' }, 400);
+
+  await c.env.DB.prepare('DELETE FROM branches WHERE project_id = ? AND name = ?').bind(project.id, branchName).run();
+  return c.json({ ok: true });
+});
+
 // Read & Write AST Snapshot to R2 for a branch
 app.get('/api/projects/:slug/branches/:branch/snapshot', async (c) => {
   const user = await getSessionUser(c.req.raw, c.env);

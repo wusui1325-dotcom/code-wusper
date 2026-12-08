@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { UserProfile, api } from '../lib/api';
+import { PROJECT_TEMPLATES } from '../lib/templates';
 import {
   LocalProject,
   createGuestProject,
@@ -57,6 +58,7 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const [selectedTemplate, setSelectedTemplate] = useState('blank');
   const [branchDrawer, setBranchDrawer] = useState<UnifiedProject | null>(null);
   const [newBranchName, setNewBranchName] = useState('');
   const [analyticsDrawer, setAnalyticsDrawer] = useState<UnifiedProject | null>(null);
@@ -138,8 +140,10 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
+    const tpl = PROJECT_TEMPLATES.find((t) => t.id === selectedTemplate) || PROJECT_TEMPLATES[0];
+    const initialAst = tpl.build(newName.trim());
     if (user) {
-      const created = await api.createProject(newName, newDesc);
+      const created = await api.createProject(newName, newDesc, false, initialAst);
       setNewName('');
       setNewDesc('');
       setCreateOpen(false);
@@ -148,6 +152,8 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
       return;
     }
     const prj = await createGuestProject(newName, newDesc);
+    prj.branches.main = initialAst;
+    await saveGuestProject(prj);
     setNewName('');
     setNewDesc('');
     setCreateOpen(false);
@@ -450,6 +456,28 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
               <label style={{ display: 'block', fontSize: 13, marginBottom: 6 }}>簡介（選填）</label>
               <input className="input" placeholder="一句話說明你的專案..." value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
             </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 13, marginBottom: 6 }}>選擇範本</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {PROJECT_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    className={`card ${selectedTemplate === tpl.id ? 'btn-primary' : ''}`}
+                    style={{
+                      padding: '8px 10px',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      background: selectedTemplate === tpl.id ? 'var(--accent)' : 'var(--bg-surface)',
+                      color: selectedTemplate === tpl.id ? 'var(--accent-fg)' : 'var(--text-primary)'
+                    }}
+                    onClick={() => setSelectedTemplate(tpl.id)}
+                  >
+                    <div style={{ fontSize: 12, fontWeight: 650 }}>{tpl.name}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" className="btn" onClick={() => setCreateOpen(false)}>取消</button>
               <button type="submit" className="btn btn-primary">建立並開啟編輯器</button>
@@ -488,9 +516,47 @@ export function WorkbenchPage({ user }: WorkbenchPageProps) {
                   <span style={{ fontFamily: 'monospace', fontSize: 13, fontWeight: 600 }}>
                     {br} {br === branchDrawer.defaultBranch ? '（預設）' : ''}
                   </span>
-                  <Link to={`/${branchDrawer.slug}/${br}/edit`} className="btn btn-sm">
-                    開啟編輯
-                  </Link>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <Link to={`/${branchDrawer.slug}/${br}/edit`} className="btn btn-sm">編輯</Link>
+                    {br !== branchDrawer.defaultBranch && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={async () => {
+                            if (branchDrawer.source === 'cloud') {
+                              await fetch(`/api/projects/${encodeURIComponent(branchDrawer.slug)}/branches/${encodeURIComponent(br)}/merge`, { method: 'POST', credentials: 'include' });
+                            } else if (branchDrawer.rawGuest) {
+                              const merged = { ...branchDrawer.rawGuest, branches: { ...branchDrawer.rawGuest.branches, [branchDrawer.defaultBranch]: JSON.parse(JSON.stringify(branchDrawer.rawGuest.branches[br])) } };
+                              await saveGuestProject(merged);
+                            }
+                            setBranchDrawer(null);
+                            await reload();
+                          }}
+                        >
+                          合併
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-icon btn-sm"
+                          onClick={async () => {
+                            if (branchDrawer.source === 'cloud') {
+                              await fetch(`/api/projects/${encodeURIComponent(branchDrawer.slug)}/branches/${encodeURIComponent(br)}`, { method: 'DELETE', credentials: 'include' });
+                            } else if (branchDrawer.rawGuest) {
+                              const nextB = { ...branchDrawer.rawGuest.branches };
+                              delete nextB[br];
+                              await saveGuestProject({ ...branchDrawer.rawGuest, branches: nextB });
+                            }
+                            setBranchDrawer({ ...branchDrawer, branchNames: branchDrawer.branchNames.filter((x) => x !== br) });
+                            await reload();
+                          }}
+                          title="刪除分支"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
