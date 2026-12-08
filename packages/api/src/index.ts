@@ -524,6 +524,56 @@ app.post('/api/public/:username/:slug/run', async (c) => {
   return c.json({ ok: true });
 });
 
+
+app.post('/api/public/:username/:slug/fork', async (c) => {
+  const user = await getSessionUser(c.req.raw, c.env);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const username = c.req.param('username').replace(/^@/, '').toLowerCase();
+  const slug = c.req.param('slug').toLowerCase();
+
+  const src = await c.env.DB.prepare(
+    `SELECT p.*, b.head_commit_id, cm.r2_snapshot_key
+     FROM projects p
+     JOIN users u ON p.owner_id = u.id
+     LEFT JOIN branches b ON b.project_id = p.id AND b.name = p.default_branch
+     LEFT JOIN commits cm ON b.head_commit_id = cm.id
+     WHERE u.username = ? AND p.slug = ? AND p.is_public = 1`
+  )
+    .bind(username, slug)
+    .first<{ id: string; name: string; description: string; r2_snapshot_key: string | null }>();
+
+  if (!src) return c.json({ error: 'NOT_FOUND' }, 404);
+
+  const projectId = `prj_${randomHex(10)}`;
+  const branchId = `br_${randomHex(10)}`;
+  const commitId = `cmt_${randomHex(10)}`;
+  const now = Date.now();
+  const newSlug = `${slug}-fork-${randomHex(2)}`;
+  const r2Key = `projects/${projectId}/snapshots/${commitId}.json`;
+
+  let astText = JSON.stringify({ schemaVersion: '1.0.0', modules: [{ id: 'mod_main', name: 'main', nodes: {} }] });
+  if (src.r2_snapshot_key) {
+    const obj = await c.env.R2.get(src.r2_snapshot_key);
+    if (obj) astText = await obj.text();
+  }
+  await c.env.R2.put(r2Key, astText, { httpMetadata: { contentType: 'application/json' } });
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'INSERT INTO projects (id, owner_id, name, slug, description, is_public, default_branch, forked_from_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)'
+    ).bind(projectId, user.id, `${src.name} (Fork)`, newSlug, src.description || '', 'main', src.id, now, now),
+    c.env.DB.prepare(
+      'INSERT INTO commits (id, project_id, branch_name, r2_snapshot_key, message, block_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).bind(commitId, projectId, 'main', r2Key, `Forked from @${username}/${slug}`, 0, now),
+    c.env.DB.prepare(
+      'INSERT INTO branches (id, project_id, name, head_commit_id, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).bind(branchId, projectId, 'main', commitId, now),
+    c.env.DB.prepare('UPDATE projects SET forks_count = forks_count + 1 WHERE id = ?').bind(src.id)
+  ]);
+
+  return c.json({ ok: true, id: projectId, slug: newSlug, defaultBranch: 'main' }, 201);
+});
+
 // Authenticated Workbench Projects CRUD
 app.get('/api/projects', async (c) => {
   const user = await getSessionUser(c.req.raw, c.env);

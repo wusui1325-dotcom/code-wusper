@@ -264,6 +264,6 @@ a {
     grid-template-columns: 1fr !important;
   }
   .editor-grid.mobile-tab-blocks > :not(:nth-child(1)) { display: none !important; }
-  .editor-grid.mobile-tab-canvas > :not(:nth-child(2)) { display: none !important; }
-  .editor-grid.mobile-tab-preview > :not(:nth-child(3)) { display: none !important; }
+  .editor-grid.mobile-tab-canvas > :not(:nth-child(3)) { display: none !important; }
+  .editor-grid.mobile-tab-preview > :not(:nth-child(5)) { display: none !important; }
 }

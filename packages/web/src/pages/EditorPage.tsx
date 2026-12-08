@@ -6,7 +6,10 @@ import {
   Check,
   Code2,
   Download,
+  ChevronDown,
+  ChevronUp,
   GitBranch,
+  GitFork,
   History,
   Link2,
   Maximize2,
@@ -46,7 +49,7 @@ import {
   loadInstalledExtensions,
   saveInstalledExtensions,
 } from '../lib/extensions';
-import { LocalProject, getGuestProjectBySlug, saveGuestProject } from '../lib/guestDb';
+import { LocalProject, createGuestProject, getGuestProjectBySlug, saveGuestProject } from '../lib/guestDb';
 import { exportStandaloneHtml } from '../lib/exportHtml';
 import { FULL_BLOCK_CATALOG } from '../lib/blocksCatalog';
 import { adaptJavaScriptToExtension, fetchAndAdaptExternalUrl } from '../lib/externalAdapter';
@@ -110,6 +113,10 @@ export function EditorPage({ user }: EditorPageProps) {
   const [errorBlockId, setErrorBlockId] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<'blocks' | 'canvas' | 'preview'>('canvas');
   const [colorMode, setColorMode] = useState<ColorMode>('semantic');
+  const [leftWidth, setLeftWidth] = useState(250);
+  const [rightWidth, setRightWidth] = useState(360);
+  const [debugOpen, setDebugOpen] = useState(true);
+  const resizingRef = useRef<'left' | 'right' | null>(null);
 
   const engineDefinitions: Record<string, EngineBlockDef> = useMemo(() => {
     const map: Record<string, EngineBlockDef> = {};
@@ -146,6 +153,19 @@ export function EditorPage({ user }: EditorPageProps) {
 
   useEffect(() => {
     if (!projectSlug) return;
+    if (readOnly && username) {
+      fetch(`/api/public/${encodeURIComponent(username.replace(/^@/, ''))}/${encodeURIComponent(projectSlug)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.project?.name) setProjectTitle(data.project.name);
+          if (data?.ast) {
+            setAst(data.ast);
+            setActiveModuleId(data.ast.modules?.[0]?.id || 'mod_main');
+          }
+        })
+        .catch(() => {});
+      return;
+    }
     if (user && !readOnly) {
       api
         .getSnapshot(projectSlug, branch)
@@ -342,6 +362,42 @@ export function EditorPage({ user }: EditorPageProps) {
     saveInstalledExtensions(next);
   };
 
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (resizingRef.current === 'left') {
+        setLeftWidth(Math.max(190, Math.min(420, e.clientX)));
+      } else if (resizingRef.current === 'right') {
+        setRightWidth(Math.max(260, Math.min(620, window.innerWidth - e.clientX)));
+      }
+    };
+    const onUp = () => { resizingRef.current = null; };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, []);
+
+  const handleForkReadOnly = async () => {
+    if (!projectSlug) return;
+    if (user && username) {
+      const r = await fetch(`/api/public/${encodeURIComponent(username.replace(/^@/, ''))}/${encodeURIComponent(projectSlug)}/fork`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+      if (r.ok) {
+        const d = await r.json();
+        navigate(`/${d.slug}/${d.defaultBranch}/edit`);
+        return;
+      }
+    }
+    const local = await createGuestProject(`${projectTitle}-fork`, `Forked from ${username}/${projectSlug}`);
+    local.branches.main = JSON.parse(JSON.stringify(ast));
+    await saveGuestProject(local);
+    navigate(`/${local.slug}/${local.defaultBranch}/edit`);
+  };
+
   const handleRun = () => {
     setLogs([]);
     setErrorBlockId(null);
@@ -435,6 +491,12 @@ export function EditorPage({ user }: EditorPageProps) {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {readOnly && (
+            <button type="button" className="btn btn-sm" onClick={handleForkReadOnly}>
+              <GitFork size={14} strokeWidth={1.75} />
+              複製並編輯 (Fork)
+            </button>
+          )}
           {user && !readOnly && (
             <button type="button" className="btn btn-sm" onClick={openHistory}>
               <History size={14} strokeWidth={1.75} />
@@ -474,7 +536,7 @@ export function EditorPage({ user }: EditorPageProps) {
         style={{
           flex: 1,
           display: 'grid',
-          gridTemplateColumns: '250px 1fr 360px',
+          gridTemplateColumns: `${leftWidth}px 4px 1fr 4px ${rightWidth}px`,
           minHeight: 0
         }}
         className={`editor-grid mobile-tab-${mobileTab}`}
@@ -573,6 +635,13 @@ export function EditorPage({ user }: EditorPageProps) {
           </div>
         </aside>
 
+        <div
+          className="hide-mobile"
+          onPointerDown={() => { resizingRef.current = 'left'; }}
+          style={{ cursor: 'col-resize', background: 'transparent' }}
+          title="拖曳調整積木庫寬度"
+        />
+
         {/* Center: Multi-Module Tabs + Pegboard Canvas */}
         <section style={{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
           {/* Multi-Module Tab Bar */}
@@ -660,6 +729,13 @@ export function EditorPage({ user }: EditorPageProps) {
           </div>
         </section>
 
+        <div
+          className="hide-mobile"
+          onPointerDown={() => { resizingRef.current = 'right'; }}
+          style={{ cursor: 'col-resize', background: 'transparent' }}
+          title="拖曳調整預覽視窗寬度"
+        />
+
         {/* Right: Live Preview & Console */}
         <section
           style={{
@@ -735,7 +811,7 @@ export function EditorPage({ user }: EditorPageProps) {
 
           <div
             style={{
-              height: 180,
+              height: debugOpen ? 185 : 36,
               borderTop: '1px solid var(--border)',
               background: 'var(--bg-elevated)',
               display: 'flex',
@@ -764,9 +840,14 @@ export function EditorPage({ user }: EditorPageProps) {
                   網路 ({networkLogs.length})
                 </button>
               </div>
-              <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => { setLogs([]); setInspectorState({}); setNetworkLogs([]); }}>
-                清除
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => { setLogs([]); setInspectorState({}); setNetworkLogs([]); }}>
+                  清除
+                </button>
+                <button type="button" className="btn btn-icon btn-ghost" style={{ width: 24, height: 24, padding: 0 }} onClick={() => setDebugOpen((o) => !o)} title="展開/收合除錯台">
+                  {debugOpen ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+                </button>
+              </div>
             </div>
             <div style={{ flex: 1, overflowY: 'auto', padding: 10, fontFamily: 'monospace', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
               {debugTab === 'console' ? (
